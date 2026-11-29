@@ -43,22 +43,25 @@ with a pen shows its pressure in the reveal (D11).
 
 | # | Decision | Why | Status |
 |---|---|---|---|
-| D1 | **Front end:** Next.js (App Router), TypeScript and Tailwind on **Vercel**. **Data:** **Supabase** for Postgres, Realtime and Storage. GitHub for the code | My strongest tools | Agreed 9 Nov |
-| D2 | **The server decides, the browser asks.** Every change to game state goes through the API (D8); a browser never writes game state | One source of truth; a player can't skip a step or write into another chain | Agreed 10 Nov |
-| D3 | ~~No long-running server: stored deadlines and a conditional update~~ | Written for serverless functions. D8 brings a long-running server, so where timers live is settled at step 3: in memory (simple, lost on restart) or as stored deadlines (survives restarts) | Reopened by D8 |
-| D4 | **No accounts:** Supabase anonymous sign-in; the API checks Supabase's token on every request | Joining a party game should take a name, nothing more, while the server still knows who is who | Agreed 10 Nov |
-| D5 | **Drawings are PNGs** in Storage, one per entry. The API checks it's your turn and returns a signed upload URL for that one path; the browser uploads straight to Storage | The server still decides, but image bytes never pass through it | Proposed |
+| D1 | **Front end:** Next.js (App Router), TypeScript and Tailwind on **Vercel**. **Data:** **Supabase** for Postgres, Realtime and Storage. GitHub for the code | My strongest tools | ✅ Agreed 9 Nov |
+| D2 | **The server decides, the browser asks.** Every change to game state goes through the API (D8); a browser never writes game state | One source of truth; a player can't skip a step or write into another chain | ✅ Agreed 10 Nov |
+| D3 | **Timers are stored deadlines, with no timer on the server.** Starting or advancing a step writes `rooms.step_ends_at`. A step advances when its last entry arrives, or when a browser's countdown reaches zero and it calls `POST /advance`; the API checks the stored deadline against its own clock, never the browser's. The advance is one `UPDATE rooms SET step = r + 1 … WHERE id = … AND step = r`, so two requests at once advance the game once | Re-settled for D8 at step 3. An in-memory timer on Railway is lost on every redeploy or restart; a stored deadline is not, and nothing runs between requests. **The cost:** if every browser in a room closes, the game waits, which is fine, as nobody is playing | ✅ Agreed 11 Nov |
+| D4 | **No accounts:** Supabase anonymous sign-in; the API checks Supabase's token on every request | Joining a party game should take a name, nothing more, while the server still knows who is who | ✅ Agreed 10 Nov |
+| D5 | **Drawings are PNGs** in Storage, one per entry. The API checks it's your turn and returns a signed upload URL for that one path; the browser uploads straight to Storage | The server still decides, but image bytes never pass through it | ⬜ Proposed |
 | D6 | ~~Railway only if needed; no AWS~~ | | Superseded by D8 |
-| D7 | The GitHub repo is **public** | Portfolio work, like the raytracer and the globe; no secrets ever reach git | Agreed 9 Nov |
-| D8 | **Back end: Python and FastAPI on Railway.** One repo: `frontend/` (Next.js, deployed by Vercel) and `backend/` (FastAPI, deployed by Railway) | My choice: a Python backend to build that skill, and Python's image libraries ready for later features. **The cost:** two services and two deploys, CORS, checking Supabase tokens in Python, and types written twice (TypeScript and Pydantic); about a day more inside 10–15 Nov | Agreed 9 Nov |
-| D9 | **The domain is `playsketchrelay.com`**, bought on Vercel. `www.playsketchrelay.com` serves the front end and the bare domain redirects to it. The API will live at `api.playsketchrelay.com` | `sketchrelay.com` was taken (registered 22 Sep 2026 by someone else). The name may still change; I accept that risk | Agreed 10 Nov |
-| D10 | **Python tooling:** Python 3.12, pinned in `backend/.python-version`; a `.venv` and pip; `requirements.txt` with exact versions of `fastapi` and `uvicorn`. The app is `app` in `backend/main.py` | The plainest setup that deploys as-is: Railway's builder reads `.python-version` (it would pick 3.13 otherwise, not what runs here) and, with FastAPI and uvicorn listed, starts `uvicorn main:app` on Railway's port by itself, so no Railway config file | Proposed |
-| D11 | **Pressure sensitivity is a must-have.** On any device that reports pen pressure, pressing harder draws a thicker line, in every draw step. It is never cut to save time. A mouse or a finger draws at an even width; no pressure is faked from stroke speed | My key feature, as an artist. Not everyone has a pen or tablet, but the game must reward the people who do. Even width keeps real pressure a pen's reward, and needs no smoothing | Agreed 10 Nov |
-| D12 | **The API reaches Supabase through the `supabase` Python client**, over HTTPS, with the secret key, on the server only. The project is **SketchRelay** in the Aibeekoding organisation, in us-east-2 (Ohio), near Railway's US East | One client for tables and Storage: an update filtered on the current step is the conditional advance step 3 needs (one SQL `UPDATE … WHERE step = r`, so two requests can't both win), and its signed upload URLs are D5. No database connection pool to run on Railway. Nearby regions keep each API-to-database call short | Agreed 10 Nov |
-| D13 | **Room codes are 4 letters** from A–Z without I and O (24 letters, 331,776 codes). The API picks one at random and tries again if it's taken. The link is `/room/CODE` | Short enough to read aloud across a room; no I or O, so nobody types 1 or 0 | Agreed 10 Nov |
-| D14 | **The API checks a player's token by asking Supabase** (`auth.get_user(token)`) on every request that needs one; no valid token, 401 | The simplest correct check, with no key handling in Python. It costs one call to Supabase per request; verifying the token locally against Supabase's public keys (JWKS) can replace it if that's too slow | Agreed 10 Nov |
-| D15 | **The lobby is Realtime Presence** on channel `room:CODE`: each browser announces its name and seat, and the list is whoever is connected now. Seats live in `players`, written only by the API | Presence drops a player who closes the tab, so "see each other join and leave" needs no extra code, and the API stays the only writer (D2). **The cost:** the channel is public, so anyone with the code could show up in the list under any name; nothing they announce reaches the database | Agreed 10 Nov |
-| D16 | **SQL lives in the repo**, as numbered files in `supabase/migrations/`, run in SketchRelay's SQL Editor | The database can be rebuilt from git, and each file names the project it belongs to | Agreed 10 Nov |
+| D7 | The GitHub repo is **public** | Portfolio work, like the raytracer and the globe; no secrets ever reach git | ✅ Agreed 9 Nov |
+| D8 | **Back end: Python and FastAPI on Railway.** One repo: `frontend/` (Next.js, deployed by Vercel) and `backend/` (FastAPI, deployed by Railway) | My choice: a Python backend to build that skill, and Python's image libraries ready for later features. **The cost:** two services and two deploys, CORS, checking Supabase tokens in Python, and types written twice (TypeScript and Pydantic); about a day more inside 10–15 Nov | ✅ Agreed 9 Nov |
+| D9 | **The domain is `playsketchrelay.com`**, bought on Vercel. `www.playsketchrelay.com` serves the front end and the bare domain redirects to it. The API will live at `api.playsketchrelay.com` | `sketchrelay.com` was taken (registered 22 Sep 2026 by someone else). The name may still change; I accept that risk | ✅ Agreed 10 Nov |
+| D10 | **Python tooling:** Python 3.12, pinned in `backend/.python-version`; a `.venv` and pip; `requirements.txt` with exact versions of `fastapi` and `uvicorn`. The app is `app` in `backend/main.py` | The plainest setup that deploys as-is: Railway's builder reads `.python-version` (it would pick 3.13 otherwise, not what runs here) and, with FastAPI and uvicorn listed, starts `uvicorn main:app` on Railway's port by itself, so no Railway config file | ⬜ Proposed |
+| D11 | **Pressure sensitivity is a must-have.** On any device that reports pen pressure, pressing harder draws a thicker line, in every draw step. It is never cut to save time. A mouse or a finger draws at an even width; no pressure is faked from stroke speed | My key feature, as an artist. Not everyone has a pen or tablet, but the game must reward the people who do. Even width keeps real pressure a pen's reward, and needs no smoothing | ✅ Agreed 10 Nov |
+| D12 | **The API reaches Supabase through the `supabase` Python client**, over HTTPS, with the secret key, on the server only. The project is **SketchRelay** in the Aibeekoding organisation, in us-east-2 (Ohio), near Railway's US East | One client for tables and Storage: an update filtered on the current step is the conditional advance step 3 needs (one SQL `UPDATE … WHERE step = r`, so two requests can't both win), and its signed upload URLs are D5. No database connection pool to run on Railway. Nearby regions keep each API-to-database call short | ✅ Agreed 10 Nov |
+| D13 | **Room codes are 4 letters** from A–Z without I and O (24 letters, 331,776 codes). The API picks one at random and tries again if it's taken. The link is `/room/CODE` | Short enough to read aloud across a room; no I or O, so nobody types 1 or 0 | ✅ Agreed 10 Nov |
+| D14 | **The API checks a player's token by asking Supabase** (`auth.get_user(token)`) on every request that needs one; no valid token, 401 | The simplest correct check, with no key handling in Python. It costs one call to Supabase per request; verifying the token locally against Supabase's public keys (JWKS) can replace it if that's too slow | ✅ Agreed 10 Nov |
+| D15 | **The lobby is Realtime Presence** on channel `room:CODE`: each browser announces its name and seat, and the list is whoever is connected now. Seats live in `players`, written only by the API | Presence drops a player who closes the tab, so "see each other join and leave" needs no extra code, and the API stays the only writer (D2). **The cost:** the channel is public, so anyone with the code could show up in the list under any name; nothing they announce reaches the database | ✅ Agreed 10 Nov |
+| D16 | **SQL lives in the repo**, as numbered files in `supabase/migrations/`, run in SketchRelay's SQL Editor | The database can be rebuilt from git, and each file names the project it belongs to | ✅ Agreed 10 Nov |
+| D17 | **Everyone seated when the host presses Start plays.** Seats already run 0 to *n* − 1 with no gaps (a new seat is one past the highest, and rows are never deleted), so a seat is the player's *i* in the rotation. *n* is frozen in `rooms.player_count`, and joining after the start is refused (409). A seat whose owner has left still gets turns: when time is up, its missing entries are stored empty, so every chain carries on | The rotation needs a fixed *n* and numbers with no gaps, and the seats already are that. Presence (D15) knows who is connected, but it lives in the browsers, and the server decides (D2). **The cost:** a player who leaves leaves blanks in the chains | ✅ Agreed 11 Nov |
+| D18 | **Browsers hear about a new step through Realtime row changes on `rooms`**, as the architecture shows. Two select policies make that possible: a signed-in user reads their own `players` rows, and the `rooms` they're seated in. `rooms` joins the `supabase_realtime` publication. On a change, the browser asks the API for its view of the game; `entries` keep no policy, so the browser never reads them directly | Realtime checks row-level security for each listener, so without the policies nobody hears anything. The database is the one place the step changes, so it is the one place to listen. **The cost:** a seated player can read their room's row: code, host, status, step and deadline, nothing secret | ✅ Agreed 11 Nov |
+| D19 | **Backend tests use pytest**, pinned in `backend/requirements-dev.txt` (7.4.3, the version installed here), which Railway never installs. Tests live in `backend/tests/`; run them with `python -m pytest` from `backend/` | The plainest runner; `python -m` puts `backend/` on the import path, so a test imports `game` with no package setup | ✅ Agreed 11 Nov |
 
 ---
 
@@ -117,12 +120,15 @@ backend/               FastAPI → Railway
   main.py              the app: `app`, CORS, and the routers it includes
   db.py                the one Supabase client, made on first use
   auth.py              the token check (D14): `UserId`, or a 401
+  game.py              the game's rules, no database: the rotation (3a)
+  tests/               pytest (D19): test_game.py for the rotation
   routes/              one module per group of endpoints
     health.py          GET /health
     smoke.py           GET /smoke, reads the test row
     me.py              GET /me
     rooms.py           create, read and join rooms; codes and seats
   requirements.txt     exact versions; Railway installs from it
+  requirements-dev.txt pytest, for this machine only; Railway never reads it
   .python-version      3.12; Railway reads it
 supabase/migrations/   numbered SQL files, run in order in SketchRelay (D16)
 docs/ENGINEERING.md    this file
@@ -176,7 +182,7 @@ at the room would need both rows at once.
 
 | Table | Columns |
 |---|---|
-| `rooms`, more | status, step, step_ends_at, reveal_chain, reveal_step |
+| `rooms`, more | status (`lobby`, `playing`, `reveal`, `finished`), step, step_ends_at, player_count (D17); reveal_chain and reveal_step at step 5 |
 | `entries` | id, room_id, chain, step, author_player_id, kind (`text` or `drawing`), text, image_path, created_at; unique on (room_id, chain, step) |
 
 ### API
@@ -199,42 +205,48 @@ FastAPI endpoints, planned; each arrives with the step that needs it.
 
 ## Plan
 
+✅ done · 🟡 built, one check left · ⬜ not started
+
+**Progress: 2 of 7 steps done, 1 waiting on a check.** Steps 0 and 2 are
+live; step 1 waits on my real pen and phone (1i); step 3 is under way
+(3b ✅; 3a, the rotation, is mine and next).
+
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 0 | Skeleton: web and API both live, reading from Supabase | The live page shows a row from Supabase, fetched through the API on Railway | **Done 10 Nov** |
-| 1 | **The canvas**, local only: pen with pressure, a small palette, three sizes, undo, clear, export PNG | I can draw with mouse, touch and pen, and pressure changes the line | **Built 10 Nov**; waits on my real pen and phone check |
-| 2 | **Rooms**: create one (code and link), join with a name, the lobby updates live | Two browsers see each other join and leave | **Passed locally 10 Nov**; live needs a push |
-| 3 | **The game, text only**: every step is text, with the rotation, timers and advance | Three browsers play a full text-only game; the rotation has unit tests | |
-| 4 | **Drawing steps**: the canvas in the draw steps, PNG to Storage, the next player sees it | A full game alternates write, draw, describe | |
-| 5 | **The reveal**: each chain step by step, the host moves it on | Every chain shows in order | |
-| 6 | **Play-test** on the live URL with friends; fix what breaks | The exit at the top | |
+| ✅ 0 | Skeleton: web and API both live, reading from Supabase | The live page shows a row from Supabase, fetched through the API on Railway | **Done 10 Nov** |
+| 🟡 1 | **The canvas**, local only: pen with pressure, a small palette, three sizes, undo, clear, export PNG | I can draw with mouse, touch and pen, and pressure changes the line | **Built 10 Nov**; waits on my real pen and phone check |
+| ✅ 2 | **Rooms**: create one (code and link), join with a name, the lobby updates live | Two browsers see each other join and leave | **Done 10 Nov**, live with `1ca6042` |
+| ⬜ 3 | **The game, text only**: every step is text, with the rotation, timers and advance | Three browsers play a full text-only game; the rotation has unit tests | **In pieces below**; 3b ✅, 3a next |
+| ⬜ 4 | **Drawing steps**: the canvas in the draw steps, PNG to Storage, the next player sees it | A full game alternates write, draw, describe | Not started |
+| ⬜ 5 | **The reveal**: each chain step by step, the host moves it on | Every chain shows in order | Not started |
+| ⬜ 6 | **Play-test** on the live URL with friends; fix what breaks | The exit at the top | Not started |
 
 ### Step 0, in pieces
 
 | | Piece | Check |
 |---|---|---|
-| 0a | Next.js app, a plain home page | `npm run dev` shows it at localhost. **Passed 9 Nov:** the page renders, no console errors, `tsc` and ESLint clean |
-| 0b | GitHub repo, `frontend/` imported into Vercel | The same page at the live URL, redeployed on push. **Live 10 Nov** at https://www.playsketchrelay.com: `/` and `/draw` served by Vercel over HTTPS, the canvas 800 × 600, no console errors. **Passed 10 Nov:** the push of `87991f1` redeployed it; the live home page has the new API status line |
-| 0c | `backend/`: FastAPI with `GET /health`, deployed on Railway | The live page shows the API is up. **Passed 10 Nov**, in four pieces below |
-| 0d | Supabase project, one test row; the API reads it | The live page shows the row. **Passed 10 Nov** with `ca79280`: the live home page reads "API: up" and "Database: Hello from Supabase" |
+| ✅ 0a | Next.js app, a plain home page | `npm run dev` shows it at localhost. **Passed 9 Nov:** the page renders, no console errors, `tsc` and ESLint clean |
+| ✅ 0b | GitHub repo, `frontend/` imported into Vercel | The same page at the live URL, redeployed on push. **Live 10 Nov** at https://www.playsketchrelay.com: `/` and `/draw` served by Vercel over HTTPS, the canvas 800 × 600, no console errors. **Passed 10 Nov:** the push of `87991f1` redeployed it; the live home page has the new API status line |
+| ✅ 0c | `backend/`: FastAPI with `GET /health`, deployed on Railway | The live page shows the API is up. **Passed 10 Nov**, in four pieces below |
+| ✅ 0d | Supabase project, one test row; the API reads it | The live page shows the row. **Passed 10 Nov** with `ca79280`: the live home page reads "API: up" and "Database: Hello from Supabase" |
 
 0c, smaller:
 
 | | Piece | I should see |
 |---|---|---|
-| 0c1 | `backend/main.py` with `GET /health`, run locally by uvicorn | `http://localhost:8000/health` shows `{"status":"ok"}`, and `/docs` lists the endpoint. **Passed 10 Nov:** `/health` as expected, `/` a 404 `{"detail":"Not Found"}`, `/docs` lists `GET /health`; CORS headers only for listed origins |
-| 0c2 | The same on Railway, Root Directory `backend` | `/health` on the Railway URL shows the same. **Passed 10 Nov** at https://play-sketch-relay.up.railway.app: Python 3.12.16, `/health` and the title as local, CORS headers only for listed origins, http redirects to https |
-| 0c3 | `api.playsketchrelay.com` points at Railway | `https://api.playsketchrelay.com/health` answers. **Passed 10 Nov:** a CNAME `api` and Railway's `_railway-verify` TXT in Vercel DNS; the browser gets `{"status":"ok"}` over HTTPS. A domain bought on Vercel has a wildcard `*` record to Vercel, so a resolver that looked up `api` before the CNAME existed keeps Vercel's answer for a while |
-| 0c4 | The home page asks the API; CORS lets the front end's origins in | The live home page says the API is up. **Passed 10 Nov:** `NEXT_PUBLIC_API_URL` set on Vercel, then `8bb6db9` built with it; the live home page fetches `https://api.playsketchrelay.com/health` and shows "API: up", no console errors |
+| ✅ 0c1 | `backend/main.py` with `GET /health`, run locally by uvicorn | `http://localhost:8000/health` shows `{"status":"ok"}`, and `/docs` lists the endpoint. **Passed 10 Nov:** `/health` as expected, `/` a 404 `{"detail":"Not Found"}`, `/docs` lists `GET /health`; CORS headers only for listed origins |
+| ✅ 0c2 | The same on Railway, Root Directory `backend` | `/health` on the Railway URL shows the same. **Passed 10 Nov** at https://play-sketch-relay.up.railway.app: Python 3.12.16, `/health` and the title as local, CORS headers only for listed origins, http redirects to https |
+| ✅ 0c3 | `api.playsketchrelay.com` points at Railway | `https://api.playsketchrelay.com/health` answers. **Passed 10 Nov:** a CNAME `api` and Railway's `_railway-verify` TXT in Vercel DNS; the browser gets `{"status":"ok"}` over HTTPS. A domain bought on Vercel has a wildcard `*` record to Vercel, so a resolver that looked up `api` before the CNAME existed keeps Vercel's answer for a while |
+| ✅ 0c4 | The home page asks the API; CORS lets the front end's origins in | The live home page says the API is up. **Passed 10 Nov:** `NEXT_PUBLIC_API_URL` set on Vercel, then `8bb6db9` built with it; the live home page fetches `https://api.playsketchrelay.com/health` and shows "API: up", no console errors |
 
 0d, smaller:
 
 | | Piece | I should see |
 |---|---|---|
-| 0d1 | SketchRelay's URL and secret key in `backend/.env` and Railway's Variables | `git status` never lists the key. The URL's subdomain is SketchRelay's project ref; I have two Supabase organisations, and keys from the other one point at a different database |
-| 0d2 | Table `smoke_test` with one row, row-level security on | The row in the Table Editor. With no policies, the browser's publishable key can't read it; the secret key can |
-| 0d3 | `GET /smoke` reads the row with the secret key | `localhost:8000/smoke` and `api.playsketchrelay.com/smoke` return its message. **Local passed 10 Nov:** `{"message":"Hello from Supabase"}`, after `.env` was moved from another organisation's project to SketchRelay. uvicorn reads `.env` only when a worker starts, so a key change needs a restart |
-| 0d4 | The home page shows it | The live home page shows "Database: Hello from Supabase". **Passed 10 Nov**, local and live; `api.playsketchrelay.com/smoke` returns the row |
+| ✅ 0d1 | SketchRelay's URL and secret key in `backend/.env` and Railway's Variables | `git status` never lists the key. The URL's subdomain is SketchRelay's project ref; I have two Supabase organisations, and keys from the other one point at a different database |
+| ✅ 0d2 | Table `smoke_test` with one row, row-level security on | The row in the Table Editor. With no policies, the browser's publishable key can't read it; the secret key can |
+| ✅ 0d3 | `GET /smoke` reads the row with the secret key | `localhost:8000/smoke` and `api.playsketchrelay.com/smoke` return its message. **Passed 10 Nov**, local and live: `{"message":"Hello from Supabase"}`, after `.env` was moved from another organisation's project to SketchRelay. uvicorn reads `.env` only when a worker starts, so a key change needs a restart |
+| ✅ 0d4 | The home page shows it | The live home page shows "Database: Hello from Supabase". **Passed 10 Nov**, local and live; `api.playsketchrelay.com/smoke` returns the row |
 
 ### Step 1, in pieces
 
@@ -244,14 +256,15 @@ next.
 
 | | Piece | I should see |
 |---|---|---|
-| 1a | A page with an 800 × 600 white canvas | A white box with a border at `/draw`; the home page unchanged. **Passed 9 Nov:** 800 × 600 pixels shown at 800 × 600, white, 1 px border; home unchanged |
-| 1b | A dot where I press | A dot under the pointer on every click or tap. **Passed 10 Nov:** a click aimed at (200, 150) drew an 8 px dot centred at (201, 150); a tap on a phone-width canvas (342 px shown) landed at (400, 299) for (400, 300) |
-| 1c | Lines while I drag | Continuous lines; a fast flick stays connected. **Passed 10 Nov:** a drag drew one line with no gaps; the canvas has `touch-action: none` so a finger draws instead of scrolling |
-| 1d | Pressure sets the width | A pen thickens as I press harder; a mouse stays even. **Passed 10 Nov** with simulated pen events: pressure 0.2 → 3 px, 1.0 → 16 px; mouse and touch at 0.5 → 8 px. A press reported as pressure 0 draws at 0.5 |
-| 1e | Six colours, three sizes | The next stroke uses what I picked. **Passed 10 Nov:** red large → 18 px dot of `#e53935`, blue small → 3 px of `#1e88e5` |
-| 1f | Clear | A blank canvas. **Passed 10 Nov:** no ink pixels left |
-| 1g | Undo | The last stroke disappears, one per press. **Passed 10 Nov:** two presses removed the last two strokes in order; the rest repainted pixel for pixel |
-| 1h | Export PNG | A downloaded file that matches the canvas. **Passed 10 Nov:** `sketch-relay.png`, 800 × 600, 0 pixels different from the canvas, none transparent |
+| ✅ 1a | A page with an 800 × 600 white canvas | A white box with a border at `/draw`; the home page unchanged. **Passed 9 Nov:** 800 × 600 pixels shown at 800 × 600, white, 1 px border; home unchanged |
+| ✅ 1b | A dot where I press | A dot under the pointer on every click or tap. **Passed 10 Nov:** a click aimed at (200, 150) drew an 8 px dot centred at (201, 150); a tap on a phone-width canvas (342 px shown) landed at (400, 299) for (400, 300) |
+| ✅ 1c | Lines while I drag | Continuous lines; a fast flick stays connected. **Passed 10 Nov:** a drag drew one line with no gaps; the canvas has `touch-action: none` so a finger draws instead of scrolling |
+| ✅ 1d | Pressure sets the width | A pen thickens as I press harder; a mouse stays even. **Passed 10 Nov** with simulated pen events: pressure 0.2 → 3 px, 1.0 → 16 px; mouse and touch at 0.5 → 8 px. A press reported as pressure 0 draws at 0.5 |
+| ✅ 1e | Six colours, three sizes | The next stroke uses what I picked. **Passed 10 Nov:** red large → 18 px dot of `#e53935`, blue small → 3 px of `#1e88e5` |
+| ✅ 1f | Clear | A blank canvas. **Passed 10 Nov:** no ink pixels left |
+| ✅ 1g | Undo | The last stroke disappears, one per press. **Passed 10 Nov:** two presses removed the last two strokes in order; the rest repainted pixel for pixel |
+| ✅ 1h | Export PNG | A downloaded file that matches the canvas. **Passed 10 Nov:** `sketch-relay.png`, 800 × 600, 0 pixels different from the canvas, none transparent |
+| ⬜ 1i | My real pen and a real phone, on the live `/draw` | Pressing harder with the pen draws a thicker line; a finger draws and the page doesn't scroll |
 
 1b–1h were written by Claude on 10 Nov, at my request to finish step 1
 quickly; I review them. The strokes live in `frontend/lib/drawing.ts`
@@ -263,7 +276,11 @@ to check: a real pen and a real phone.
 Rooms rest on D2, D4 and D13–D16. Claude wrote 2a–2f on 10 Nov, when I said
 to run all of step 2, and switched on anonymous sign-ins and ran the SQL in my
 Chrome; I review the diff. The two `NEXT_PUBLIC_SUPABASE_*` variables went on
-Vercel (Production, type Config) on 10 Nov; live needs only a push.
+Vercel (Production, type Config) on 10 Nov. **Passed live 10 Nov** with
+`1ca6042` (Railway answered with the new routes 40 s after the push): one
+browser created room `YXVL` on www.playsketchrelay.com, a second opened the
+invite link and joined, each listed the other, and closing the second tab
+took it off the first's list at once.
 
 **Trap on Vercel, cleaned up 10 Nov:** Vercel's Supabase integration had
 connected **supabase-usecase**, the other organisation's project, to
@@ -276,12 +293,30 @@ integration; its two public values are set by hand.
 
 | | Piece | I should see |
 |---|---|---|
-| 2a | Anonymous sign-in in the browser: `@supabase/supabase-js`, the publishable key in `frontend/.env.local` and Vercel, anonymous sign-ins switched on in SketchRelay | The home page shows a short user id that survives a reload. **Passed 10 Nov:** "You: f68b3e62" before and after a reload, the session in localStorage, and one anonymous user in SketchRelay, not two (React runs effects twice in development; the sign-in is shared) |
-| 2b | The API checks the token (D14): `GET /me` | With the browser's token it returns the same user id; with none, 401. **Passed 10 Nov** from the browser: the token → `f68b3e62-…`; no token → 401 "Sign in first"; a made-up token → 401 "Invalid or expired token". CORS lets the `Authorization` header through |
-| 2c | Tables `rooms` and `players` (D16), row-level security on | Both in SketchRelay; the publishable key can't read them. **Passed 10 Nov:** `0001_rooms_and_players.sql` run in the SQL Editor; with rows in both tables, the secret key reads them and the publishable key gets `[]` |
-| 2d | `POST /rooms` and a Create room form: a name, then the button | I land on `/room/ABCD` with a new code, seated first, and the rows exist. **Passed 10 Nov:** room `LTQH`, "Ibukun, seat 1"; the rows hold seat 0 and the host's user id |
-| 2e | Join with a name: `POST /rooms/{code}/join`; a code typed on the home page goes to that lobby | A second browser opens the link, types a name and takes the next seat. **Passed 10 Nov:** Chrome as a second player, "Ada, seat 2", kept after a reload; `/room/ZZZZ` says "No room with that code". Five players joining at the same moment got five different seats with no gaps: a clash on a seat fails the insert, and the API tries the next |
-| 2f | The lobby lists who's here (D15) | Two browsers see each other join, and a closed tab drops off the list. **Passed 10 Nov:** a new room `YTJA`, Ada typed the code on Chrome's home page and joined; the host's list showed her as she joined. Going Back and closing her tab both removed her from the host's list within a second; going Forward brought her back in her seat, with no name form |
+| ✅ 2a | Anonymous sign-in in the browser: `@supabase/supabase-js`, the publishable key in `frontend/.env.local` and Vercel, anonymous sign-ins switched on in SketchRelay | The home page shows a short user id that survives a reload. **Passed 10 Nov:** "You: f68b3e62" before and after a reload, the session in localStorage, and one anonymous user in SketchRelay, not two (React runs effects twice in development; the sign-in is shared) |
+| ✅ 2b | The API checks the token (D14): `GET /me` | With the browser's token it returns the same user id; with none, 401. **Passed 10 Nov** from the browser: the token → `f68b3e62-…`; no token → 401 "Sign in first"; a made-up token → 401 "Invalid or expired token". CORS lets the `Authorization` header through |
+| ✅ 2c | Tables `rooms` and `players` (D16), row-level security on | Both in SketchRelay; the publishable key can't read them. **Passed 10 Nov:** `0001_rooms_and_players.sql` run in the SQL Editor; with rows in both tables, the secret key reads them and the publishable key gets `[]` |
+| ✅ 2d | `POST /rooms` and a Create room form: a name, then the button | I land on `/room/ABCD` with a new code, seated first, and the rows exist. **Passed 10 Nov:** room `LTQH`, "Ibukun, seat 1"; the rows hold seat 0 and the host's user id |
+| ✅ 2e | Join with a name: `POST /rooms/{code}/join`; a code typed on the home page goes to that lobby | A second browser opens the link, types a name and takes the next seat. **Passed 10 Nov:** Chrome as a second player, "Ada, seat 2", kept after a reload; `/room/ZZZZ` says "No room with that code". Five players joining at the same moment got five different seats with no gaps: a clash on a seat fails the insert, and the API tries the next |
+| ✅ 2f | The lobby lists who's here (D15) | Two browsers see each other join, and a closed tab drops off the list. **Passed 10 Nov:** a new room `YTJA`, Ada typed the code on Chrome's home page and joined; the host's list showed her as she joined. Going Back and closing her tab both removed her from the host's list within a second; going Forward brought her back in her seat, with no name form |
+
+### Step 3, in pieces
+
+Every step is text for now; step 4 swaps the odd steps for drawings. Rests on
+D3 and D17–D19, agreed 11 Nov. The rotation and the transitions
+are mine to write (the working agreement); Claude writes the plumbing around
+them, and I review every diff.
+
+| | Piece | Who writes | I should see |
+|---|---|---|---|
+| ⬜ 3a | **The rotation**: `chain_for(seat, step, n)` in `backend/game.py`, plain Python with no database, and its tests in `backend/tests/test_game.py` (D19) | Me | `python -m pytest` passes. The tests check the rotation's promises for several *n*: at every step each chain has exactly one player, over *n* steps each player works on every chain once, and chain *c* starts with player *c* |
+| ✅ 3b | Migration `0002`: the new `rooms` columns, the `entries` table, D18's two policies, `rooms` in the Realtime publication | Claude | Run in SketchRelay's SQL Editor; the new columns and table appear, and a seated player's browser can read its room and nothing else. **Passed 13 Nov:** the 3 rooms read `lobby` with step, deadline and *n* empty; `entries` exists, empty. With the publishable key, a new player's token read 1 room of 4 (its own) and its own seat; an unseated player's token, and no token, read nothing; nobody's token reads `entries`. The live API still creates rooms |
+| ⬜ 3c | **Start**: `POST /rooms/{code}/start`, host only, 3 players or more. Lobby → playing at step 0, with `player_count` and the first deadline; joining afterwards gets 409 | Me: the transition, one conditional update. Claude: the route around it | The host's Start moves the room to playing once, even when pressed twice; a non-host gets 403, two players get 400 |
+| ⬜ 3d | The lobby shows Start to the host, and every browser switches to the game when the room's row changes (D18) | Claude | Three browsers leave the lobby together the moment the host presses Start |
+| ⬜ 3e | **Submit**: `POST /rooms/{code}/entries` stores this step's text on the chain whose turn it is for me | Me: the turn check, using `chain_for`. Claude: the route around it | My text lands on the right chain; a second submit, or one for a past step, is refused |
+| ⬜ 3f | The game view: what I received (or "Write a prompt" at step 0), a text box, a countdown, and how many have submitted | Claude | Each browser shows the text the rotation says it should; the count goes up as others submit |
+| ⬜ 3g | **Advance**: `POST /rooms/{code}/advance`, and the same check after the last submit. Everyone submitted, or time is up: missing entries stored empty, then step + 1, or reveal after the last step | Me | The step moves on once when all submit; it moves on at zero with an empty entry when one player waits; two advances at the same moment move it once |
+| ⬜ 3h | Three browsers play a full game; a plain end screen lists each chain in order, until step 5's reveal | Claude: the end screen. Then the check, together | The step's exit: *n* chains of *n* entries, each chain starting with its own player's prompt |
 
 What step 2 taught:
 
@@ -320,11 +355,8 @@ After the MVP, and only if the 4 December list picks them.
 - When the host leaves (MVP: the game carries on, and the next seat can move
   the reveal on).
 - Timer lengths (start at 30 s to write or describe, 90 s to draw).
-- **Who plays when the host starts (step 3).** A seat stays in `players` after
-  its tab closes, so seats can have gaps and absent owners. Likely: the
-  players connected at the start, renumbered 0 to *n* − 1 for the rotation.
-- Joining once the game has started (step 3 adds `status`; until then
-  anyone with the code can join).
+- Who plays when the host starts, and joining once the game has started:
+  proposed as D17.
 - A cap on players per room, and two players with the same name.
 - Supabase recommends a CAPTCHA on anonymous sign-ins, against scripts making
   users in bulk. Not for the MVP; worth it before the link goes public.
