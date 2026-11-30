@@ -58,7 +58,14 @@ def insert_room(host_user_id: str) -> dict:
 
 
 def find_room(code: str) -> dict:
-    rows = supabase().table("rooms").select("id, code").eq("code", code.upper()).execute().data
+    rows = (
+        supabase()
+        .table("rooms")
+        .select("id, code, host_user_id, status")
+        .eq("code", code.upper())
+        .execute()
+        .data
+    )
     if not rows:
         raise HTTPException(status_code=404, detail="No room with that code")
     return rows[0]
@@ -123,6 +130,43 @@ def get_room(code: str, user_id: UserId) -> RoomOut:
 
 @router.post("/{code}/join")
 def join_room(code: str, body: NameIn, user_id: UserId) -> RoomOut:
-    """Seats the player; joining again changes nothing."""
+    """Seats the player; joining again changes nothing. Once the game has
+    started, only players already seated get in (D17)."""
     room = find_room(code)
+    if room["status"] != "lobby" and seat_of(room["id"], user_id) is None:
+        raise HTTPException(status_code=409, detail="The game has already started")
     return RoomOut(code=room["code"], me=take_seat(room["id"], user_id, body.name))
+
+
+def start_game(room_id: str, n: int) -> bool:
+    """3c, yours to write: the room goes from lobby to playing at step 0, with
+    player_count n and the first step's deadline (D3), in one conditional
+    update that matches only a room still in the lobby.
+
+    True if this call moved the room; False if another request got there
+    first, so pressing Start twice starts the game once.
+    """
+    raise NotImplementedError("3c: the transition is yours to write")
+
+
+@router.post("/{code}/start", status_code=204)
+def start(code: str, user_id: UserId) -> None:
+    """The host starts the game with everyone seated now (D17). Browsers hear
+    about it through Realtime (D18), so nothing comes back."""
+    room = find_room(code)
+    if room["host_user_id"] != user_id:
+        raise HTTPException(status_code=403, detail="Only the host can start the game")
+    if room["status"] != "lobby":
+        raise HTTPException(status_code=409, detail="The game has already started")
+    n = (
+        supabase()
+        .table("players")
+        .select("id", count="exact", head=True)
+        .eq("room_id", room["id"])
+        .execute()
+        .count
+    )
+    if n < 3:
+        raise HTTPException(status_code=400, detail="The game needs 3 players or more")
+    if not start_game(room["id"], n):
+        raise HTTPException(status_code=409, detail="The game has already started")
