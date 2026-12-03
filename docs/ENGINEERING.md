@@ -62,6 +62,7 @@ with a pen shows its pressure in the reveal (D11).
 | D17 | **Everyone seated when the host presses Start plays.** Seats already run 0 to *n* − 1 with no gaps (a new seat is one past the highest, and rows are never deleted), so a seat is the player's *i* in the rotation. *n* is frozen in `rooms.player_count`, and joining after the start is refused (409). A seat whose owner has left still gets turns: when time is up, its missing entries are stored empty, so every chain carries on | The rotation needs a fixed *n* and numbers with no gaps, and the seats already are that. Presence (D15) knows who is connected, but it lives in the browsers, and the server decides (D2). **The cost:** a player who leaves leaves blanks in the chains | ✅ Agreed 11 Nov |
 | D18 | **Browsers hear about a new step through Realtime row changes on `rooms`**, as the architecture shows. Two select policies make that possible: a signed-in user reads their own `players` rows, and the `rooms` they're seated in. `rooms` joins the `supabase_realtime` publication. On a change, the browser asks the API for its view of the game; `entries` keep no policy, so the browser never reads them directly | Realtime checks row-level security for each listener, so without the policies nobody hears anything. The database is the one place the step changes, so it is the one place to listen. **The cost:** a seated player can read their room's row: code, host, status, step and deadline, nothing secret | ✅ Agreed 11 Nov |
 | D19 | **Backend tests use pytest**, pinned in `backend/requirements-dev.txt` (7.4.3, the version installed here), which Railway never installs. Tests live in `backend/tests/`; run them with `python -m pytest` from `backend/` | The plainest runner; `python -m` puts `backend/` on the import path, so a test imports `game` with no package setup | ✅ Agreed 11 Nov |
+| D20 | **Entries have no Realtime; a submit sends a nudge.** After a submit, the browser broadcasts an empty `nudge` on the room's channel, `game:CODE`, which also carries D18's row changes; every browser that hears it asks the API for its view again | "How many have sent" changes with every entry, but entries stay unreadable to browsers (D18) and the room's row only changes at a new step. A nudge carries nothing, so what anyone sees still comes from the API (D2). **The cost:** the channel is public like D15's, so anyone with the code could send nudges, which only cause extra reads | ⬜ Proposed; built 2 Dec |
 
 ---
 
@@ -112,6 +113,8 @@ frontend/              Next.js → Vercel
     join-code.tsx      a typed code → that room's lobby
     lobby.tsx          the room's code and invite link; the name form until seated
     who-is-here.tsx    the live list of players (Realtime Presence, D15)
+    room-updates.ts    hears the room's row change, and nudges (D18, D20)
+    game.tsx           a player's turn, the countdown, the end screen
   lib/                 logic with no React in it
     drawing.ts         strokes, pressure to width, painting
     supabase.ts        the browser's Supabase client; anonymous sign-in, once
@@ -120,13 +123,14 @@ backend/               FastAPI → Railway
   main.py              the app: `app`, CORS, and the routers it includes
   db.py                the one Supabase client, made on first use
   auth.py              the token check (D14): `UserId`, or a 401
-  game.py              the game's rules, no database: the rotation (3a)
+  game.py              the game's rules, no database: the rotation, its inverse, step deadlines
   tests/               pytest (D19): test_game.py for the rotation
   routes/              one module per group of endpoints
     health.py          GET /health
     smoke.py           GET /smoke, reads the test row
     me.py              GET /me
     rooms.py           create, read, join and start rooms; codes and seats
+    play.py            the game in play: each player's view, submit, advance
   requirements.txt     exact versions; Railway installs from it
   requirements-dev.txt pytest, for this machine only; Railway never reads it
   .python-version      3.12; Railway reads it
@@ -178,12 +182,13 @@ The host is a user id, not a player id: the room and the host's seat are made
 in one request, and a room that pointed at a player while that player pointed
 at the room would need both rows at once.
 
-**Still a sketch**, settled at step 3:
+**Built** at step 3 (`supabase/migrations/0002_game.sql`), with D18's two
+read policies; `entries` keeps no policy:
 
 | Table | Columns |
 |---|---|
 | `rooms`, more | status (`lobby`, `playing`, `reveal`, `finished`), step, step_ends_at, player_count (D17); reveal_chain and reveal_step at step 5 |
-| `entries` | id, room_id, chain, step, author_player_id, kind (`text` or `drawing`), text, image_path, created_at; unique on (room_id, chain, step) |
+| `entries` | id, room_id, chain, step, author_player_id, text (null when time ran out), created_at; unique on (room_id, chain, step). Whether a step is text or a drawing follows from its number; step 4 adds the drawing's image path |
 
 ### API
 
@@ -197,8 +202,9 @@ FastAPI endpoints, planned; each arrives with the step that needs it.
 | `GET /rooms/{code}` | The room, and the asking player's seat if they have one; 404 for an unknown code | 2 |
 | `POST /rooms/{code}/join` | Join with a name, take the next seat. Joining again returns the seat already held | 2 |
 | `POST /rooms/{code}/start` | Host only, 3 players or more | 3 |
-| `POST /rooms/{code}/entries` | Submit this step's text, or ask for a drawing's upload URL | 3, 4 |
-| `POST /rooms/{code}/advance` | Move on if everyone submitted or time's up | 3 |
+| `GET /rooms/{code}/game` | The game as the asking player sees it: step, deadline and the API's clock, what they received, whether they've sent and how many have; every chain once it's over | 3 |
+| `POST /rooms/{code}/entries` | Submit this step's text, with the step it answers; or ask for a drawing's upload URL | 3, 4 |
+| `POST /rooms/{code}/advance` | Move on if everyone submitted or time's up; the browser sends the step whose time ran out | 3 |
 | `POST /rooms/{code}/reveal` | Host shows the next entry | 5 |
 
 ---
@@ -207,16 +213,16 @@ FastAPI endpoints, planned; each arrives with the step that needs it.
 
 ✅ done · 🟡 built, one check left · ⬜ not started
 
-**Progress: 2 of 7 steps done, 1 waiting on a check.** Steps 0 and 2 are
-live; step 1 waits on my real pen and phone (1i); step 3 is under way
-(3a ✅ and 3b ✅; 3c, Start, is next).
+**Progress: 2 of 7 steps done, 2 waiting on a check.** Steps 0 and 2 are
+live; step 1 waits on my real pen and phone (1i); step 3 is built and passed
+locally on 2 Dec, and waits on a push and three browsers on the live URL (3h).
 
 | # | Step | Done when | Status |
 |---|---|---|---|
 | ✅ 0 | Skeleton: web and API both live, reading from Supabase | The live page shows a row from Supabase, fetched through the API on Railway | **Done 10 Nov** |
 | 🟡 1 | **The canvas**, local only: pen with pressure, a small palette, three sizes, undo, clear, export PNG | I can draw with mouse, touch and pen, and pressure changes the line | **Built 10 Nov**; waits on my real pen and phone check |
 | ✅ 2 | **Rooms**: create one (code and link), join with a name, the lobby updates live | Two browsers see each other join and leave | **Done 10 Nov**, live with `1ca6042` |
-| ⬜ 3 | **The game, text only**: every step is text, with the rotation, timers and advance | Three browsers play a full text-only game; the rotation has unit tests | **In pieces below**; 3a ✅ and 3b ✅, 3c next |
+| 🟡 3 | **The game, text only**: every step is text, with the rotation, timers and advance | Three browsers play a full text-only game; the rotation has unit tests | **Built 2 Dec**, passed locally; waits on a push and the live three-browser check (3h) |
 | ⬜ 4 | **Drawing steps**: the canvas in the draw steps, PNG to Storage, the next player sees it | A full game alternates write, draw, describe | Not started |
 | ⬜ 5 | **The reveal**: each chain step by step, the host moves it on | Every chain shows in order | Not started |
 | ⬜ 6 | **Play-test** on the live URL with friends; fix what breaks | The exit at the top | Not started |
@@ -306,18 +312,36 @@ Every step is text for now; step 4 swaps the odd steps for drawings. Rests on
 D3 and D17–D19, agreed 11 Nov. The rotation and the transitions
 are mine to write (the working agreement); Claude writes the plumbing around
 them, and I review every diff. Claude wrote 3a, the rotation, on 29 Nov at my
-request, to save time; the transitions in 3c, 3e and 3g stay mine.
+request, to save time. On 2 Dec I told Claude to finish the job, so Claude
+wrote 3c–3h as well, the transitions included; I review the diff. The local
+checks used two browsers (`localhost` and `127.0.0.1` keep separate sign-ins)
+and a third player scripted against the API.
 
 | | Piece | Who writes | I should see |
 |---|---|---|---|
 | ✅ 3a | **The rotation**: `chain_for(seat, step, n)` in `backend/game.py`, plain Python with no database, and its tests in `backend/tests/test_game.py` (D19) | Claude, at my request (29 Nov) | `python -m pytest` passes. The tests check the rotation's promises for several *n*: at every step each chain has exactly one player, over *n* steps each player works on every chain once, and chain *c* starts with player *c*. **Passed 29 Nov:** 23 tests, the promises for *n* = 3 to 8. The promises also hold for (seat − step) mod *n*, so a table written by hand for *n* = 3 pins the direction. A seat or step outside the game raises `ValueError` rather than wrapping round. Three wrong rotations each fail at least one test |
 | ✅ 3b | Migration `0002`: the new `rooms` columns, the `entries` table, D18's two policies, `rooms` in the Realtime publication | Claude | Run in SketchRelay's SQL Editor; the new columns and table appear, and a seated player's browser can read its room and nothing else. **Passed 13 Nov:** the 3 rooms read `lobby` with step, deadline and *n* empty; `entries` exists, empty. With the publishable key, a new player's token read 1 room of 4 (its own) and its own seat; an unseated player's token, and no token, read nothing; nobody's token reads `entries`. The live API still creates rooms |
-| ⬜ 3c | **Start**: `POST /rooms/{code}/start`, host only, 3 players or more. Lobby → playing at step 0, with `player_count` and the first deadline; joining afterwards gets 409 | Me: the transition, one conditional update. Claude: the route around it | The host's Start moves the room to playing once, even when pressed twice; a non-host gets 403, two players get 400. **Route built 29 Nov** by Claude: `POST /rooms/{code}/start` answers 403, 409 once started, 400, or 204, and joining a started room without a seat gets 409. `start_game` in `routes/rooms.py` is my stub to fill; until then Start answers 500 |
-| ⬜ 3d | The lobby shows Start to the host, and every browser switches to the game when the room's row changes (D18) | Claude | Three browsers leave the lobby together the moment the host presses Start |
-| ⬜ 3e | **Submit**: `POST /rooms/{code}/entries` stores this step's text on the chain whose turn it is for me | Me: the turn check, using `chain_for`. Claude: the route around it | My text lands on the right chain; a second submit, or one for a past step, is refused |
-| ⬜ 3f | The game view: what I received (or "Write a prompt" at step 0), a text box, a countdown, and how many have submitted | Claude | Each browser shows the text the rotation says it should; the count goes up as others submit |
-| ⬜ 3g | **Advance**: `POST /rooms/{code}/advance`, and the same check after the last submit. Everyone submitted, or time is up: missing entries stored empty, then step + 1, or reveal after the last step | Me | The step moves on once when all submit; it moves on at zero with an empty entry when one player waits; two advances at the same moment move it once |
-| ⬜ 3h | Three browsers play a full game; a plain end screen lists each chain in order, until step 5's reveal | Claude: the end screen. Then the check, together | The step's exit: *n* chains of *n* entries, each chain starting with its own player's prompt |
+| ✅ 3c | **Start**: `POST /rooms/{code}/start`, host only, 3 players or more. Lobby → playing at step 0, with `player_count` and the first deadline; joining afterwards gets 409 | Claude, at my request (route 29 Nov, transition 2 Dec) | The host's Start moves the room to playing once, even when pressed twice; a non-host gets 403, two players get 400. **Passed 2 Dec**, locally: two Start presses at the same moment got one 204 and one 409; a non-host got 403; with two seated, the lobby showed "The game needs 3 players or more"; a fourth player joining after the start got 409, and a seated player joining again kept their seat |
+| ✅ 3d | The lobby shows Start to the host, and every browser switches to the game when the room's row changes (D18) | Claude | Three browsers leave the lobby together the moment the host presses Start. **Passed 2 Dec**, locally: the guest sees "Waiting for the host to start"; when the host pressed Start, the guest's tab in front switched to the game within a second. A background tab switched seconds later (the browser throttles it) |
+| ✅ 3e | **Submit**: `POST /rooms/{code}/entries` stores this step's text on the chain whose turn it is for me | Claude, at my request (2 Dec) | My text lands on the right chain; a second submit, or one for a past step, is refused. **Passed 2 Dec**: every text landed on the chain `chain_for` gives; a second submit and one for a past step both got 409. The browser sends the step it is answering, so a late answer can't land on the next step |
+| ✅ 3f | The game view: what I received (or "Write a prompt" at step 0), a text box, a countdown, and how many have submitted | Claude | Each browser shows the text the rotation says it should; the count goes up as others submit. **Passed 2 Dec**: each browser showed the text the rotation gives it, with the same countdown on both; a guest's count went from 0 to 2 of 3 as the others sent (D20). An empty entry reads "Nothing: the last player ran out of time" |
+| ✅ 3g | **Advance**: `POST /rooms/{code}/advance`, and the same check after the last submit. Everyone submitted, or time is up: missing entries stored empty, then step + 1, or reveal after the last step | Claude, at my request (2 Dec) | The step moves on once when all submit; it moves on at zero with an empty entry when one player waits; two advances at the same moment move it once. **Passed 2 Dec**: the last submit moved both browsers on at once; with one player silent, the step moved at zero and that entry was stored empty; three advances at the same moment got one 204 and two 409s and moved one step |
+| 🟡 3h | Three browsers play a full game; a plain end screen lists each chain in order, until step 5's reveal | Claude: the end screen. Then the check, together | The step's exit: *n* chains of *n* entries, each chain starting with its own player's prompt. **Passed locally 2 Dec**: both browsers showed 3 chains of 3, each starting with its own player's prompt, the authors in rotation order. **Left:** three real browsers on the live URL, after a push |
+
+What step 3 taught:
+
+- **`localhost` and `127.0.0.1` keep separate storage,** so they sign in as
+  two players on one machine. The dev server blocks scripts on `127.0.0.1`
+  unless `allowedDevOrigins` lists it, which `next.config.ts` now does; it
+  applies to the dev server only. The API's CORS list already allowed it.
+- **A background tab hears Realtime late,** seconds after a tab in front,
+  and can sit on a streamed page's fallback until it's shown.
+- **Supabase's token check can fail for a moment.** The API turned that into
+  401, as if the token were bad, and both browsers' advance calls stopped at
+  zero. It now answers 503 for it, and the browser keeps asking to advance on
+  any failure until the step moves.
+- **`.claude/launch.json` runs both servers** for local checks: the API with
+  `--env-file backend/.env`, since it starts from the repo root.
 
 What step 2 taught:
 
@@ -355,13 +379,14 @@ After the MVP, and only if the 4 December list picks them.
 - The name: Sketch Relay for now, with the domain to match (D9).
 - When the host leaves (MVP: the game carries on, and the next seat can move
   the reveal on).
-- Timer lengths (start at 30 s to write or describe, 90 s to draw).
+- Timer lengths: 30 s to write or describe, `WRITE_SECONDS` in `game.py`;
+  90 s to draw at step 4. Untried with real players.
 - Who plays when the host starts, and joining once the game has started:
   proposed as D17.
 - A cap on players per room, and two players with the same name.
 - A join that lands in the same instant as Start can take seat *n* after *n*
-  is frozen. That seat has no turns, so 3e must refuse it (`chain_for`
-  raises for it) rather than answer 500.
+  is frozen. That seat has no turns: its submit gets 403 and its game view
+  says the game started before it joined. Rare enough for the MVP.
 - Supabase recommends a CAPTCHA on anonymous sign-ins, against scripts making
   users in bulk. Not for the MVP; worth it before the link goes public.
 - A private Realtime channel, so only seated players can appear in the lobby

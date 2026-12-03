@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from supabase_auth.errors import AuthError
+from supabase_auth.errors import AuthError, AuthRetryableError
 
 from db import supabase
 
@@ -21,6 +21,10 @@ def current_user_id(
         # Supabase checks the token's signature and expiry: one call to
         # Supabase on every request that needs a user.
         response = supabase().auth.get_user(credentials.credentials)
+    except AuthRetryableError:
+        # Supabase couldn't be reached or failed: not the player's fault, so
+        # not a 401. The browser tries again.
+        raise HTTPException(status_code=503, detail="Couldn't check your sign-in, try again")
     except AuthError:
         response = None
     if response is None or response.user is None:

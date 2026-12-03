@@ -1,4 +1,5 @@
 import secrets
+from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException
@@ -7,6 +8,7 @@ from pydantic import BaseModel, StringConstraints
 
 from auth import UserId
 from db import supabase
+from game import deadline
 
 router = APIRouter(prefix="/rooms", tags=["rooms"])
 
@@ -37,6 +39,10 @@ class RoomOut(BaseModel):
     code: str
     # The asking player's seat, or None if they haven't joined.
     me: Seat | None
+    # lobby, playing, reveal or finished.
+    status: str
+    # Whether the asking player is the host, who starts the game.
+    host: bool
 
 
 def insert_room(host_user_id: str) -> dict:
@@ -61,7 +67,7 @@ def find_room(code: str) -> dict:
     rows = (
         supabase()
         .table("rooms")
-        .select("id, code, host_user_id, status")
+        .select("id, code, host_user_id, status, step, step_ends_at, player_count")
         .eq("code", code.upper())
         .execute()
         .data
@@ -71,17 +77,23 @@ def find_room(code: str) -> dict:
     return rows[0]
 
 
-def seat_of(room_id: str, user_id: str) -> Seat | None:
+def player_of(room_id: str, user_id: str) -> dict | None:
+    """The asking player's row in the room: id, name and seat."""
     rows = (
         supabase()
         .table("players")
-        .select("name, seat")
+        .select("id, name, seat")
         .eq("room_id", room_id)
         .eq("user_id", user_id)
         .execute()
         .data
     )
-    return Seat(**rows[0]) if rows else None
+    return rows[0] if rows else None
+
+
+def seat_of(room_id: str, user_id: str) -> Seat | None:
+    player = player_of(room_id, user_id)
+    return Seat(name=player["name"], seat=player["seat"]) if player else None
 
 
 def take_seat(room_id: str, user_id: str, name: str) -> Seat:
@@ -115,17 +127,26 @@ def take_seat(room_id: str, user_id: str, name: str) -> Seat:
     raise HTTPException(status_code=503, detail="The room is busy, try again")
 
 
+def room_out(room: dict, user_id: str, me: Seat | None) -> RoomOut:
+    return RoomOut(
+        code=room["code"],
+        me=me,
+        status=room["status"],
+        host=room["host_user_id"] == user_id,
+    )
+
+
 @router.post("")
 def create_room(body: NameIn, user_id: UserId) -> RoomOut:
     """Creates a room and seats its host first."""
     room = insert_room(user_id)
-    return RoomOut(code=room["code"], me=take_seat(room["id"], user_id, body.name))
+    return room_out(room, user_id, take_seat(room["id"], user_id, body.name))
 
 
 @router.get("/{code}")
 def get_room(code: str, user_id: UserId) -> RoomOut:
     room = find_room(code)
-    return RoomOut(code=room["code"], me=seat_of(room["id"], user_id))
+    return room_out(room, user_id, seat_of(room["id"], user_id))
 
 
 @router.post("/{code}/join")
@@ -135,18 +156,35 @@ def join_room(code: str, body: NameIn, user_id: UserId) -> RoomOut:
     room = find_room(code)
     if room["status"] != "lobby" and seat_of(room["id"], user_id) is None:
         raise HTTPException(status_code=409, detail="The game has already started")
-    return RoomOut(code=room["code"], me=take_seat(room["id"], user_id, body.name))
+    return room_out(room, user_id, take_seat(room["id"], user_id, body.name))
 
 
 def start_game(room_id: str, n: int) -> bool:
-    """3c, yours to write: the room goes from lobby to playing at step 0, with
-    player_count n and the first step's deadline (D3), in one conditional
-    update that matches only a room still in the lobby.
+    """The room goes from lobby to playing at step 0, with player_count n and
+    the first step's deadline (D3), in one conditional update that matches
+    only a room still in the lobby.
 
     True if this call moved the room; False if another request got there
     first, so pressing Start twice starts the game once.
     """
-    raise NotImplementedError("3c: the transition is yours to write")
+    now = datetime.now(timezone.utc)
+    rows = (
+        supabase()
+        .table("rooms")
+        .update(
+            {
+                "status": "playing",
+                "step": 0,
+                "step_ends_at": deadline(0, now).isoformat(),
+                "player_count": n,
+            }
+        )
+        .eq("id", room_id)
+        .eq("status", "lobby")
+        .execute()
+        .data
+    )
+    return bool(rows)
 
 
 @router.post("/{code}/start", status_code=204)

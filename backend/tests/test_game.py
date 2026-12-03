@@ -1,6 +1,6 @@
 import pytest
 
-from game import chain_for
+from game import chain_for, seat_for
 
 # The game needs 3 players or more (D17); a party rarely passes 8.
 SIZES = range(3, 9)
@@ -40,3 +40,16 @@ def test_chain_c_starts_with_player_c(n):
 def test_a_seat_or_step_outside_the_game_raises(seat, step):
     with pytest.raises(ValueError):
         chain_for(seat, step, 3)
+
+
+@pytest.mark.parametrize("n", SIZES)
+def test_seat_for_undoes_chain_for(n):
+    for seat in range(n):
+        for step in range(n):
+            assert seat_for(chain_for(seat, step, n), step, n) == seat
+
+
+@pytest.mark.parametrize("chain, step", [(-1, 0), (3, 0), (0, -1), (0, 3)])
+def test_a_chain_or_step_outside_the_game_raises(chain, step):
+    with pytest.raises(ValueError):
+        seat_for(chain, step, 3)
