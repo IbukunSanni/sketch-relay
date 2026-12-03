@@ -2,9 +2,24 @@
 
 from datetime import datetime, timedelta
 
-# How long each step lasts (Open: timer lengths). Step 4 gives the drawing
-# steps their own.
+# How long each step lasts (Open: timer lengths).
 WRITE_SECONDS = 30
+DRAW_SECONDS = 90
+
+# Entries still land for this long after the countdown shows zero: when time
+# runs out, a browser sends whatever is in its text box or on its canvas,
+# and an upload needs a moment. Only then are missing entries stored empty.
+GRACE_SECONDS = 5
+
+# In the reveal only the host moves on, until this long after the last move.
+# Then any player can, so a host who has left doesn't end the party.
+HOST_SECONDS = 20
+
+
+def is_drawing(step: int) -> bool:
+    """Step 0 is a written prompt; after that, odd steps are drawings and
+    even steps describe the drawing before them."""
+    return step % 2 == 1
 
 
 def chain_for(seat: int, step: int, n: int) -> int:
@@ -37,4 +52,4 @@ def seat_for(chain: int, step: int, n: int) -> int:
 
 def deadline(step: int, now: datetime) -> datetime:
     """When `step`'s time is up, if it starts at `now` (D3)."""
-    return now + timedelta(seconds=WRITE_SECONDS)
+    return now + timedelta(seconds=DRAW_SECONDS if is_drawing(step) else WRITE_SECONDS)

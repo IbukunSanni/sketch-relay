@@ -47,7 +47,7 @@ with a pen shows its pressure in the reveal (D11).
 | D2 | **The server decides, the browser asks.** Every change to game state goes through the API (D8); a browser never writes game state | One source of truth; a player can't skip a step or write into another chain | ✅ Agreed 10 Nov |
 | D3 | **Timers are stored deadlines, with no timer on the server.** Starting or advancing a step writes `rooms.step_ends_at`. A step advances when its last entry arrives, or when a browser's countdown reaches zero and it calls `POST /advance`; the API checks the stored deadline against its own clock, never the browser's. The advance is one `UPDATE rooms SET step = r + 1 … WHERE id = … AND step = r`, so two requests at once advance the game once | Re-settled for D8 at step 3. An in-memory timer on Railway is lost on every redeploy or restart; a stored deadline is not, and nothing runs between requests. **The cost:** if every browser in a room closes, the game waits, which is fine, as nobody is playing | ✅ Agreed 11 Nov |
 | D4 | **No accounts:** Supabase anonymous sign-in; the API checks Supabase's token on every request | Joining a party game should take a name, nothing more, while the server still knows who is who | ✅ Agreed 10 Nov |
-| D5 | **Drawings are PNGs** in Storage, one per entry. The API checks it's your turn and returns a signed upload URL for that one path; the browser uploads straight to Storage | The server still decides, but image bytes never pass through it | ⬜ Proposed |
+| D5 | **Drawings are PNGs** in Storage, one per entry. The API checks it's your turn and returns a signed upload URL for that one path; the browser uploads straight to Storage | The server still decides, but image bytes never pass through it | ✅ Agreed 2 Dec |
 | D6 | ~~Railway only if needed; no AWS~~ | | Superseded by D8 |
 | D7 | The GitHub repo is **public** | Portfolio work, like the raytracer and the globe; no secrets ever reach git | ✅ Agreed 9 Nov |
 | D8 | **Back end: Python and FastAPI on Railway.** One repo: `frontend/` (Next.js, deployed by Vercel) and `backend/` (FastAPI, deployed by Railway) | My choice: a Python backend to build that skill, and Python's image libraries ready for later features. **The cost:** two services and two deploys, CORS, checking Supabase tokens in Python, and types written twice (TypeScript and Pydantic); about a day more inside 10–15 Nov | ✅ Agreed 9 Nov |
@@ -63,6 +63,8 @@ with a pen shows its pressure in the reveal (D11).
 | D18 | **Browsers hear about a new step through Realtime row changes on `rooms`**, as the architecture shows. Two select policies make that possible: a signed-in user reads their own `players` rows, and the `rooms` they're seated in. `rooms` joins the `supabase_realtime` publication. On a change, the browser asks the API for its view of the game; `entries` keep no policy, so the browser never reads them directly | Realtime checks row-level security for each listener, so without the policies nobody hears anything. The database is the one place the step changes, so it is the one place to listen. **The cost:** a seated player can read their room's row: code, host, status, step and deadline, nothing secret | ✅ Agreed 11 Nov |
 | D19 | **Backend tests use pytest**, pinned in `backend/requirements-dev.txt` (7.4.3, the version installed here), which Railway never installs. Tests live in `backend/tests/`; run them with `python -m pytest` from `backend/` | The plainest runner; `python -m` puts `backend/` on the import path, so a test imports `game` with no package setup | ✅ Agreed 11 Nov |
 | D20 | **Entries have no Realtime; a submit sends a nudge.** After a submit, the browser broadcasts an empty `nudge` on the room's channel, `game:CODE`, which also carries D18's row changes; every browser that hears it asks the API for its view again | "How many have sent" changes with every entry, but entries stay unreadable to browsers (D18) and the room's row only changes at a new step. A nudge carries nothing, so what anyone sees still comes from the API (D2). **The cost:** the channel is public like D15's, so anyone with the code could send nudges, which only cause extra reads | ⬜ Proposed; built 2 Dec |
+| D21 | **Time running out sends what's there.** At zero, a browser sends whatever is in its text box or on its canvas, and the API keeps the step open 5 s more (`GRACE_SECONDS`) before it stores anything empty | People draw until the last second; losing the drawing would be the worst thing the game could do. **The cost:** a step where someone sends nothing lasts 5 s longer | ⬜ Proposed; built 3 Dec |
+| D22 | **The reveal is one counter.** In the reveal, `rooms.step` counts the entries shown, through every chain in turn, and `step_ends_at` is when the host stops being the only one who can move it on: 20 s after the last move (`HOST_SECONDS`). The API sends a browser only what has been shown | Both columns are free by then, so no new ones; and a host who leaves doesn't end the party, though the API can't see who is connected (D15) | ⬜ Proposed; built 3 Dec |
 
 ---
 
@@ -114,7 +116,7 @@ frontend/              Next.js → Vercel
     lobby.tsx          the room's code and invite link; the name form until seated
     who-is-here.tsx    the live list of players (Realtime Presence, D15)
     room-updates.ts    hears the room's row change, and nudges (D18, D20)
-    game.tsx           a player's turn, the countdown, the end screen
+    game.tsx           a player's turn, the countdown, the reveal, every chain at the end
   lib/                 logic with no React in it
     drawing.ts         strokes, pressure to width, painting
     supabase.ts        the browser's Supabase client; anonymous sign-in, once
@@ -187,8 +189,12 @@ read policies; `entries` keeps no policy:
 
 | Table | Columns |
 |---|---|
-| `rooms`, more | status (`lobby`, `playing`, `reveal`, `finished`), step, step_ends_at, player_count (D17); reveal_chain and reveal_step at step 5 |
-| `entries` | id, room_id, chain, step, author_player_id, text (null when time ran out), created_at; unique on (room_id, chain, step). Whether a step is text or a drawing follows from its number; step 4 adds the drawing's image path |
+| `rooms`, more | status (`lobby`, `playing`, `reveal`, `finished`), step, step_ends_at, player_count (D17). The reveal reuses step and step_ends_at (D22) |
+| `entries` | id, room_id, chain, step, author_player_id, text (null when time ran out), created_at; unique on (room_id, chain, step). image_path (`0003_drawings.sql`, step 4) for a drawing, which has no text. Whether a step is text or a drawing follows from its number |
+
+Drawings are PNGs in the private Storage bucket `drawings` (`0003_drawings.sql`),
+at `room id/chain/step.png`; PNG only, 2 MB at most. It has no policies, so a
+browser reaches a drawing only through a link the API signs.
 
 ### API
 
@@ -203,9 +209,10 @@ FastAPI endpoints, planned; each arrives with the step that needs it.
 | `POST /rooms/{code}/join` | Join with a name, take the next seat. Joining again returns the seat already held | 2 |
 | `POST /rooms/{code}/start` | Host only, 3 players or more | 3 |
 | `GET /rooms/{code}/game` | The game as the asking player sees it: step, deadline and the API's clock, what they received, whether they've sent and how many have; every chain once it's over | 3 |
-| `POST /rooms/{code}/entries` | Submit this step's text, with the step it answers; or ask for a drawing's upload URL | 3, 4 |
+| `POST /rooms/{code}/entries` | Submit this step's text, with the step it answers; or, for a drawing, say it's uploaded | 3, 4 |
+| `POST /rooms/{code}/drawing-upload` | A signed upload for this player's drawing, for the one path the API picks (D5) | 4 |
 | `POST /rooms/{code}/advance` | Move on if everyone submitted or time's up; the browser sends the step whose time ran out | 3 |
-| `POST /rooms/{code}/reveal` | Host shows the next entry | 5 |
+| `POST /rooms/{code}/reveal` | Host shows the next entry; anyone can once the host is quiet for 20 s (D22) | 5 |
 
 ---
 
@@ -213,9 +220,10 @@ FastAPI endpoints, planned; each arrives with the step that needs it.
 
 ✅ done · 🟡 built, one check left · ⬜ not started
 
-**Progress: 2 of 7 steps done, 2 waiting on a check.** Steps 0 and 2 are
-live; step 1 waits on my real pen and phone (1i); step 3 is built and passed
-locally on 2 Dec, and waits on a push and three browsers on the live URL (3h).
+**Progress: 2 of 7 steps done, 4 built and waiting on a check.** Steps 0 and 2
+are live; step 1 waits on my real pen and phone (1i); steps 3, 4 and 5 passed
+locally by 3 Dec and wait on a push. Step 6, the play-test, checks them all on
+the live URL.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
@@ -223,8 +231,8 @@ locally on 2 Dec, and waits on a push and three browsers on the live URL (3h).
 | 🟡 1 | **The canvas**, local only: pen with pressure, a small palette, three sizes, undo, clear, export PNG | I can draw with mouse, touch and pen, and pressure changes the line | **Built 10 Nov**; waits on my real pen and phone check |
 | ✅ 2 | **Rooms**: create one (code and link), join with a name, the lobby updates live | Two browsers see each other join and leave | **Done 10 Nov**, live with `1ca6042` |
 | 🟡 3 | **The game, text only**: every step is text, with the rotation, timers and advance | Three browsers play a full text-only game; the rotation has unit tests | **Built 2 Dec**, passed locally; waits on a push and the live three-browser check (3h) |
-| ⬜ 4 | **Drawing steps**: the canvas in the draw steps, PNG to Storage, the next player sees it | A full game alternates write, draw, describe | Not started |
-| ⬜ 5 | **The reveal**: each chain step by step, the host moves it on | Every chain shows in order | Not started |
+| 🟡 4 | **Drawing steps**: the canvas in the draw steps, PNG to Storage, the next player sees it | A full game alternates write, draw, describe | **Built 3 Dec**, passed locally; waits on a push |
+| 🟡 5 | **The reveal**: each chain step by step, the host moves it on | Every chain shows in order | **Built 3 Dec**, passed locally; waits on a push |
 | ⬜ 6 | **Play-test** on the live URL with friends; fix what breaks | The exit at the top | Not started |
 
 ### Step 0, in pieces
@@ -328,6 +336,21 @@ and a third player scripted against the API.
 | ✅ 3g | **Advance**: `POST /rooms/{code}/advance`, and the same check after the last submit. Everyone submitted, or time is up: missing entries stored empty, then step + 1, or reveal after the last step | Claude, at my request (2 Dec) | The step moves on once when all submit; it moves on at zero with an empty entry when one player waits; two advances at the same moment move it once. **Passed 2 Dec**: the last submit moved both browsers on at once; with one player silent, the step moved at zero and that entry was stored empty; three advances at the same moment got one 204 and two 409s and moved one step |
 | 🟡 3h | Three browsers play a full game; a plain end screen lists each chain in order, until step 5's reveal | Claude: the end screen. Then the check, together | The step's exit: *n* chains of *n* entries, each chain starting with its own player's prompt. **Passed locally 2 Dec**: both browsers showed 3 chains of 3, each starting with its own player's prompt, the authors in rotation order. **Left:** three real browsers on the live URL, after a push |
 
+### Steps 4 and 5, in pieces
+
+Claude wrote both on 2–3 Dec, when I said to finish the job; I review the diff.
+The checks used two browsers and a third player run by a script, plus a full
+4-player game played by a script.
+
+| | Piece | I should see |
+|---|---|---|
+| ✅ 4a | Migration `0003`: `entries.image_path` and the private `drawings` bucket | Both in SketchRelay. **Passed 3 Dec:** run in the SQL Editor; a player can't read the bucket directly |
+| ✅ 4b | Draw steps: the canvas, 90 s, and the PNG straight to Storage (D5) | The next player sees my drawing. **Passed 3 Dec:** every drawing reached the right player byte for byte; an upload token refuses any other path; an entry with nothing uploaded gets 400 |
+| ✅ 4c | Pen pressure reaches the next player (D11) | Pressing harder is thicker in the picture they get. **Passed 3 Dec** with simulated pen events: a stroke of rising pressure arrived 2 px wide at one end and 15 px at the other |
+| ✅ 4d | Time running out sends what's there (D21) | A drawing I never sent still shows up. **Passed 3 Dec:** left unsent for the full 90 s, it was in the reveal |
+| ✅ 5a | The reveal, one entry at a time on every screen (D22) | Both browsers show the same entry. **Passed 3 Dec:** nothing is sent before it's shown; a guest gets 403; a double press shows one entry, not two; after 20 s of a quiet host a guest can move it on |
+| ✅ 5b | Every chain to scroll through afterwards, and a link to a new room | **Passed 3 Dec:** the same chains in both browsers, in order; no sideways scroll at phone width |
+
 What step 3 taught:
 
 - **`localhost` and `127.0.0.1` keep separate storage,** so they sign in as
@@ -336,10 +359,14 @@ What step 3 taught:
   applies to the dev server only. The API's CORS list already allowed it.
 - **A background tab hears Realtime late,** seconds after a tab in front,
   and can sit on a streamed page's fallback until it's shown.
-- **Supabase's token check can fail for a moment.** The API turned that into
-  401, as if the token were bad, and both browsers' advance calls stopped at
-  zero. It now answers 503 for it, and the browser keeps asking to advance on
-  any failure until the step moves.
+- **Supabase's Python client drops requests after a quiet minute.** By default
+  every request shares one HTTP/2 connection. When Supabase had closed it, the
+  next requests failed together with "Server disconnected": 7 of 16 after 95 s
+  of quiet, just when a drawing step ends. `db.py` now uses HTTP/1.1, and three
+  more 95 s gaps lost none. The API had been answering 401, as if the token
+  were bad; a failed check is now a 503.
+- **A failed refresh must not replace the screen.** It took the canvas, and the
+  drawing on it, with it. The last good view now stays.
 - **`.claude/launch.json` runs both servers** for local checks: the API with
   `--env-file backend/.env`, since it starts from the repo root.
 
@@ -377,10 +404,9 @@ After the MVP, and only if the 4 December list picks them.
 ## Open
 
 - The name: Sketch Relay for now, with the domain to match (D9).
-- When the host leaves (MVP: the game carries on, and the next seat can move
-  the reveal on).
-- Timer lengths: 30 s to write or describe, `WRITE_SECONDS` in `game.py`;
-  90 s to draw at step 4. Untried with real players.
+- Timer lengths: 30 s to write or describe, 90 s to draw (`game.py`). Untried
+  with real players.
+- With an even number of players the last step is a drawing nobody describes.
 - Who plays when the host starts, and joining once the game has started:
   proposed as D17.
 - A cap on players per room, and two players with the same name.
@@ -391,7 +417,7 @@ After the MVP, and only if the 4 December list picks them.
   users in bulk. Not for the MVP; worth it before the link goes public.
 - A private Realtime channel, so only seated players can appear in the lobby
   (D15's cost).
-- Old rooms and anonymous users pile up; a clean-up job, after the MVP.
+- Old rooms, drawings and anonymous users pile up; a clean-up job, after the MVP.
 - Supabase Pro ($25 a month) only if the free plan's limits bite, such as an
   idle project being paused before a demo. Its custom domain ($10 a month
   more) isn't worth it: players never see the Supabase URL, and with

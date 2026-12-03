@@ -39,7 +39,9 @@ export default function Lobby({ code }: { code: string }) {
     setRoom(await api<Room>(`/rooms/${code}/join`, { name }));
   }
 
-  if (error) return <p className="text-red-600">{error}</p>;
+  // Only before the room first loads. Later, a failed reload keeps what's on
+  // screen: replacing it would throw away a drawing in progress.
+  if (!room && error) return <p className="text-red-600">{error}</p>;
   if (!room) return <p className="text-zinc-500">Loading room</p>;
 
   if (room.me && room.status !== "lobby") {
@@ -48,7 +50,7 @@ export default function Lobby({ code }: { code: string }) {
         <p className="text-sm text-zinc-500">
           Room <span className="font-mono">{room.code}</span> · {room.me.name}
         </p>
-        <Game code={room.code} tick={tick} nudge={nudge} />
+        <Game code={room.code} host={room.host} tick={tick} nudge={nudge} />
       </>
     );
   }

@@ -33,22 +33,33 @@ export type Seat = { name: string; seat: number };
 export type Status = "lobby" | "playing" | "reveal" | "finished";
 export type Room = { code: string; me: Seat | null; status: Status; host: boolean };
 
-export type Entry = { step: number; name: string; text: string | null };
+// One entry on a chain: text for a written step, a link to the drawing for a
+// drawn one; both null when time ran out.
+export type Entry = { step: number; name: string; text: string | null; image: string | null };
 
 // The game as this player sees it (GET /rooms/{code}/game).
 export type Game = {
   status: Status;
+  // While playing, the step. In the reveal, the entry being shown, counted
+  // from 0 through every chain in turn.
   step: number | null;
   player_count: number | null;
   step_ends_at: string | null;
   server_now: string;
+  // Whether this step is a drawing (odd steps).
+  drawing: boolean;
   // null for a seat that joined in the same instant as Start: no turns.
   seat: number | null;
   // The entry before mine on the chain I hold; null at step 0 or when the
   // player before ran out of time.
   received: string | null;
+  // A link to the drawing before mine, when I'm describing one.
+  received_image: string | null;
   submitted: boolean;
   submitted_count: number;
-  // Every chain in order, once the game is over.
+  // What the reveal has shown so far; every chain once it's finished.
   chains: Entry[][] | null;
 };
+
+// Where to upload this player's drawing, and the token for that one path (D5).
+export type Upload = { path: string; token: string };

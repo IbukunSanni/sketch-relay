@@ -1,6 +1,13 @@
 "use client";
 
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import {
+  type PointerEvent as ReactPointerEvent,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import {
   COLORS,
   SIZES,
@@ -17,12 +24,40 @@ import {
 const WIDTH = 800;
 const HEIGHT = 600;
 
-export default function Canvas() {
+// What a draw step needs from the canvas (step 4).
+export type CanvasHandle = {
+  // The drawing as a PNG, white background included, as on screen.
+  toPng: () => Promise<Blob | null>;
+  // Nothing drawn yet.
+  isEmpty: () => boolean;
+};
+
+export default function Canvas({
+  ref,
+  showExport = true,
+}: {
+  ref?: Ref<CanvasHandle>;
+  showExport?: boolean;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<Stroke[]>([]);
   const active = useRef<{ pointerId: number; stroke: Stroke } | null>(null);
   const [color, setColor] = useState<string>(COLORS[0].value);
   const [width, setWidth] = useState<number>(SIZES[1].width);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      toPng: () =>
+        new Promise((resolve) => {
+          if (canvasRef.current) canvasRef.current.toBlob(resolve, "image/png");
+          else resolve(null);
+        }),
+      // A stroke still being drawn counts: its pixels are already there.
+      isEmpty: () => strokes.current.length === 0 && active.current === null,
+    }),
+    [],
+  );
 
   // The canvas starts transparent; white pixels make the exported PNG match
   // what's on screen.
@@ -153,9 +188,11 @@ export default function Canvas() {
           <button type="button" onClick={clear} className={button}>
             Clear
           </button>
-          <button type="button" onClick={exportPng} className={button}>
-            Export PNG
-          </button>
+          {showExport && (
+            <button type="button" onClick={exportPng} className={button}>
+              Export PNG
+            </button>
+          )}
         </div>
       </div>
       <canvas

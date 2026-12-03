@@ -1,6 +1,8 @@
+from datetime import datetime, timezone
+
 import pytest
 
-from game import chain_for, seat_for
+from game import DRAW_SECONDS, WRITE_SECONDS, chain_for, deadline, is_drawing, seat_for
 
 # The game needs 3 players or more (D17); a party rarely passes 8.
 SIZES = range(3, 9)
@@ -53,3 +55,14 @@ def test_seat_for_undoes_chain_for(n):
 def test_a_chain_or_step_outside_the_game_raises(chain, step):
     with pytest.raises(ValueError):
         seat_for(chain, step, 3)
+
+
+def test_odd_steps_are_drawings():
+    assert [is_drawing(step) for step in range(5)] == [False, True, False, True, False]
+
+
+def test_drawing_steps_get_longer():
+    start = datetime(2026, 12, 2, tzinfo=timezone.utc)
+    assert (deadline(0, start) - start).total_seconds() == WRITE_SECONDS
+    assert (deadline(1, start) - start).total_seconds() == DRAW_SECONDS
+    assert (deadline(2, start) - start).total_seconds() == WRITE_SECONDS
