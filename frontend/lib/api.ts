@@ -64,5 +64,23 @@ export type Game = {
   chains: Entry[][] | null;
 };
 
+// My turn in drop-in play (POST /play). `chain` null: nothing is open for me,
+// so I start one.
+export type Turn = {
+  chain: string | null;
+  // Where my panel goes, out of how many.
+  position: number | null;
+  length: number | null;
+  drawing: boolean;
+  // The panel before mine, the only one I see: its words, or a link to its drawing.
+  received: string | null;
+  received_image: string | null;
+  held_until: string | null;
+  server_now: string;
+};
+
+// After my panel: whether it was the chain's last.
+export type PanelResult = { finished: boolean };
+
 // Where to upload this player's drawing, and the token for that one path (D5).
 export type Upload = { path: string; token: string };

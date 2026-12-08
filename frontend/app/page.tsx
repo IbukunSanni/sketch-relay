@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import ApiStatus from "@/components/api-status";
 import CreateRoom from "@/components/create-room";
 import DbStatus from "@/components/db-status";
@@ -13,6 +15,13 @@ export default function Home() {
         Write a prompt, draw what you&apos;re given, describe what you see.
       </p>
       <ProfileName />
+      <Link
+        href="/play"
+        className="rounded bg-zinc-900 px-6 py-2 text-lg text-white dark:bg-zinc-100 dark:text-zinc-900"
+      >
+        Play
+      </Link>
+      <p className="text-sm text-zinc-500">Or play live with friends in a room:</p>
       <CreateRoom />
       <JoinCode />
       <ApiStatus />

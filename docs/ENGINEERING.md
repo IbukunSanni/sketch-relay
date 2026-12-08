@@ -232,11 +232,11 @@ FastAPI endpoints, planned; each arrives with the step that needs it.
 
 ✅ done · 🟡 built, one check left · ⬜ not started
 
-**Progress: 4 of 14 steps done, 3 waiting on a check, 7 to go.** The whole
+**Progress: 5 of 14 steps done, 3 waiting on a check, 6 to go.** The whole
 room game is live since 3 Dec (`d589b74`). Step 1 waits on my real pen and
 phone (1i), step 3 on three real browsers (3h); step 6, the play-test, can
-check both. Steps 7–13 are drop-in play (D23–D34), added 7 Dec; step 7 passed
-locally and waits on a push.
+check both. Steps 7–13 are drop-in play (D23–D34), added 7 Dec; step 7 is live
+with `2febdac`, and step 8 passed locally on 7 Dec and waits on a push.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
@@ -247,9 +247,9 @@ locally and waits on a push.
 | ✅ 4 | **Drawing steps**: the canvas in the draw steps, PNG to Storage, the next player sees it | A full game alternates write, draw, describe | **Done 3 Dec**, live with `d589b74` |
 | ✅ 5 | **The reveal**: each chain step by step, the host moves it on | Every chain shows in order | **Done 3 Dec**, live with `d589b74` |
 | ⬜ 6 | **Play-test** on the live URL with friends; fix what breaks | The exit at the top | Not started |
-| 🟡 7 | **Chains and profiles**: the new tables (D25) and a name asked once | The tables exist and a browser reads none of them; my name survives a reload | **Built 7 Dec**, passed locally; waits on a push |
-| ⬜ 8 | **Drop-in play, text only**: the hand-out, holds, skip, starting a chain, panel after panel (D26, D27, D32) | Two browsers and scripted players finish text-only chains of 9; the hand-out has unit tests | Not started |
-| ⬜ 9 | **Drawings in chains**: the canvas at odd positions, PNG to Storage (D5) | A chain alternates write and draw to 9 panels, and my pen's pressure shows | Not started |
+| ✅ 7 | **Chains and profiles**: the new tables (D25) and a name asked once | The tables exist and a browser reads none of them; my name survives a reload | **Done 7 Dec**, live with `2febdac` |
+| 🟡 8 | **Drop-in play**: the hand-out, holds, skip, starting a chain, words and drawings in turn, panel after panel (D5, D26, D27, D32) | Two browsers and scripted players finish chains of 9, words and drawings in turn; the hand-out has unit tests | **Built 7 Dec**, passed locally; waits on a push |
+| ⬜ 9 | **Pen and time-outs in chains**: time running out sends what's there (D21), and my real pen (D11) | A drawing I never sent still lands, and my Wacom's pressure shows in the next player's picture | Not started |
 | ⬜ 10 | **Finished chains**: each chain's page, the gallery, My chains (D28, D29) | A signed-out phone opens a finished chain's link; nobody reads an open one | Not started |
 | ⬜ 11 | **Email**: Resend, linking my email, an email when a chain finishes (D30, D33, D34) | A chain I added to finishes and one email arrives, with a link that opens it | Not started |
 | ⬜ 12 | **Play-test drop-in** on the live URL with friends over a few days; fix what breaks | 8–10 friends finish chains without me explaining anything | Not started |
@@ -409,26 +409,28 @@ What step 2 taught:
 
 ### Steps 7 to 13, in pieces
 
-Drafted by Claude on 7 Dec from D23–D34. As in step 3, every panel is text
-first (step 8), and step 9 swaps the odd positions for drawings. The hand-out,
-the hold and adding a panel take the place of the rotation and the step
-transitions, so they're mine to write (D26); Claude writes the plumbing around
-them, and I review every diff. The room game stays as built (D23).
+Drafted by Claude on 7 Dec from D23–D34. Step 8 has words and drawings from
+the start, unlike step 3: migration 0004 only allows drawings at odd
+positions, and the canvas and signed uploads already exist from the room game
+(decided 7 Dec). The hand-out, the hold and adding a panel take the place of
+the rotation and the step transitions, so they're mine to write (D26); Claude
+writes the plumbing around them, and I review every diff. The room game stays
+as built (D23).
 
 | | Piece | Who writes | I should see |
 |---|---|---|---|
 | ✅ 7a | Migration `0004`: `chains` (id, length 9, open or finished, started, `held_by`, `held_until`), `panels` (chain, position, author, text or `image_path`, one per position) and `profiles` (user, name); row-level security on, no policies (D25, D28) | Claude | Run in SketchRelay's SQL Editor; with the publishable key, a browser reads nothing from any of the three. **Passed 7 Dec:** run in SketchRelay's SQL Editor; a signed-in browser read 0 rows from each table; with the secret key, 12 of 12 checks passed: a chain starts open at 9, text at an odd position or a drawing at an even one is refused, as are a second panel at one position, a panel with nothing, a chain of 8, finished with no finish time, a hold with no deadline and a 21-letter name |
-| 🟡 7b | My name: `GET` and `POST /me/profile`, 1–20 characters, asked once on the home page | Claude | A new browser is asked once; after a reload the name is still there. **Passed locally 7 Dec:** a new browser showed "Save name"; after saving, "Playing as …" survived a reload, and Change opened the form with the name in it. The API refused 21 letters and only spaces (422) and no token (401), trimmed spaces, and kept one row per player. **Left:** a push |
-| ⬜ 8a | **The hand-out**: a plain function in `backend/chains.py` that picks my chain from the open ones: nobody holds it (or the hold ran out), its last panel isn't mine, most panels first, ties at random; with none, "start one". Its tests in `backend/tests/test_chains.py` (D26, D27) | Me | `python -m pytest` passes. The tests check: never a chain whose last panel is mine, never one someone else holds, the fullest first, and an empty pool says start one |
-| ⬜ 8b | **Play and hold**: `POST /play` gives back the chain I hold, or holds the hand-out's pick with one conditional update, 1 minute for text. The answer is the last panel only | Me: the hold. Claude: the route | Two players pressing Play at the same moment never hold one chain; pressing Play again gives me back my hold |
-| ⬜ 8c | **Start a chain**: `POST /chains` with my prompt as panel 0 | Claude | A new chain opens with one panel, held by nobody |
-| ⬜ 8d | **Add a panel**: `POST /chains/{id}/panels` stores my text at the next position while I hold the chain (plus D21's grace), lets go of it, and finishes the chain at its length | Me: the transition. Claude: the route | Without a hold, or after it and the grace, 409; a second send for the same position, 409; the 9th panel finishes the chain |
-| ⬜ 8e | **Skip and running out**: `POST /chains/{id}/skip` lets go; a hold past its time is free to the next Play (D3) | Claude | After I skip, the other browser's Play can get the chain; after 1 minute and the grace, so can anyone |
-| ⬜ 8f | The play page: Play, the last panel only, a text box, a countdown, and the next turn straight after sending (D32) | Claude | I play panel after panel without going back to the home page |
-| ⬜ 8g | Two browsers and two scripted players fill chains to 9 | Claude: the script. Then the check, together | The step's exit: every finished chain has 9 panels, and no author twice in a row |
-| ⬜ 9a | Draw panels: odd positions get the canvas and 3 minutes; `POST /chains/{id}/drawing-upload` signs one path, `chains/{chain}/{position}.png`, and the PNG goes straight to Storage (D5) | Claude | The next player gets my drawing; the upload token refuses any other path |
-| ⬜ 9b | Time running out sends what's there (D21) | Claude | A drawing left unsent for 3 minutes still lands |
-| ⬜ 9c | My real pen in a chain (D11, and 1i) | Together | Pressing harder with my Wacom is thicker in the picture the next player gets |
+| ✅ 7b | My name: `GET` and `POST /me/profile`, 1–20 characters, asked once on the home page | Claude | A new browser is asked once; after a reload the name is still there. **Passed locally 7 Dec:** a new browser showed "Save name"; after saving, "Playing as …" survived a reload, and Change opened the form with the name in it. The API refused 21 letters and only spaces (422) and no token (401), trimmed spaces, and kept one row per player. **Passed live 7 Dec** with `2febdac`: on www.playsketchrelay.com a new browser saved a name, and it survived a reload, with no console errors |
+| ✅ 8a | **The hand-out**: a plain function in `backend/chains.py` that picks my chain from the open ones: nobody holds it (or the hold ran out), its last panel isn't mine, most panels first, ties at random; with none, "start one". Its tests in `backend/tests/test_chains.py` (D26, D27) | Claude, at my request (7 Dec) | `python -m pytest` passes. The tests check: never a chain whose last panel is mine, never one someone else holds, the fullest first, and an empty pool says start one. **Passed 7 Dec:** `pick_chain` and `is_held`, 21 tests, 56 in all. A hold counts until D21's grace has passed too, or a holder's last-second panel would find the chain handed on. Breaking the function four ways (fewest first, my own last panel allowed, no grace, holds ignored) failed 1 to 4 tests each time |
+| 🟡 8b | **Play and hold**: `POST /play` gives back the chain I hold, or holds the hand-out's pick with one conditional update: 1 minute to write, 3 to draw. The answer is the last panel only, words or a drawing | Claude, at my request (7 Dec) | Two players pressing Play at the same moment never hold one chain; pressing Play again gives me back my hold. **Passed locally 7 Dec**, in `backend/routes/drop_in.py`, with three scripted players (39 checks): two at the same moment, one held it and the other got "start one"; Play again gave back the same hold; the hold ran 60 s for words and 180 s for a drawing (`hold_until` in `chains.py`); a player saw only the panel before theirs. A hold stays taken through D21's grace, like the hand-out. Play takes a `skip` list, or a skipped chain, being the fullest, would come straight back. Two Plays at once from one player (a double click, or React's double effect in development) each keep the lowest id and let the others go: 10 of 10 rounds of three at once ended with one hold |
+| 🟡 8c | **Start a chain**: `POST /chains` with my prompt as panel 0 | Claude | A new chain opens with one panel, held by nobody; without a name, 409. **Passed locally 7 Dec**, in `backend/routes/drop_in.py`: the chain opened at 9, held by nobody, with my trimmed prompt as panel 0; no name got 409, an empty, all-space or 201-letter prompt 422, and no token 401. If panel 0 fails, the empty chain is deleted, so the hand-out never meets a chain with no panels. **Left:** a push |
+| 🟡 8d | Drawing uploads: `POST /chains/{id}/drawing-upload` signs one path, `chains/{chain}/{position}.png`, only while I hold the chain at a drawing position; the PNG goes straight to Storage (D5) | Claude | The upload token refuses any other path; without a hold, or at a words position, 409. **Passed locally 7 Dec:** the path was `chains/{chain}/1.png` and its token refused `7.png`; without the hold 409, the wrong position 409, a words position 400 |
+| 🟡 8e | **Add a panel**: `POST /chains/{id}/panels` stores my words, or checks my drawing arrived, at the next position while I hold the chain (plus D21's grace), lets go of it, and finishes the chain at its length | Claude, at my request (7 Dec) | Without a hold, or after it and the grace, 409; a second send for the same position, 409; a drawing never uploaded, 400; the 9th panel finishes the chain. **Passed locally 7 Dec:** words sent 2 s after the deadline landed; a drawing sent after the hold passed to someone else got 409; a second send 409; no drawing 400, no words 400; the 9th panel finished the chain (9 panels, words at even positions, drawings at odd, no author twice in a row), and a 10th got 409 |
+| 🟡 8f | **Skip and running out**: `POST /chains/{id}/skip` lets go; a hold past its time and grace is free to the next Play (D3) | Claude | After I skip, the other browser's Play can get the chain; after the time and the grace, so can anyone. **Passed locally 7 Dec:** skip 204, again 409; Play with the chain skipped said start one; 6 s past the deadline another player held it, and 2 s past nobody could |
+| 🟡 8g | The play page: Play, the last panel only, a text box or the canvas, a countdown, and the next turn straight after sending (D32) | Claude | I play panel after panel, words and drawings, without going back to the home page. **Passed locally 7 Dec**, at `/play` (`components/drop-in.tsx`), linked from the home page: no name asked for one; nothing open offered to start a chain, then Look again; a turn showed only the panel before mine, with 1:00 or 3:00 counting down; after Send the next turn came straight up; Skip let go and didn't hand it back. When time ran out, typed words were sent (D21); with nothing typed it said time's up and waited for Next turn, so a tab left open stops taking holds |
+| 🟡 8h | Two browsers and two scripted players fill chains to 9 | Claude: the script. Then the check, together | The step's exit: every finished chain has 9 panels, words at even positions and drawings at odd ones, and no author twice in a row. **Passed locally 7 Dec:** `localhost` and `127.0.0.1` as two players, with scripted ones between, filled a chain to 9; the last send said "Sent, and that finished the chain", and it was stored finished, 9 panels in turn, no author twice in a row. **Left:** a push |
+| 🟡 9a | Time running out sends what's there (D21) | Claude | A drawing left unsent for 3 minutes still lands. **Built 7 Dec** with 8g; typed words left unsent landed. **Left:** the same for a drawing |
+| ⬜ 9b | My real pen in a chain (D11, and 1i) | Together | Pressing harder with my Wacom is thicker in the picture the next player gets |
 | ⬜ 10a | `GET /chains/{id}`: a finished chain, every panel with its author's name and signed drawing links, no sign-in needed; an open chain is 404 | Claude | A signed-out browser gets a finished chain; an open chain's id gets 404 |
 | ⬜ 10b | The `/chain/ID` page | Claude | The link opens signed out on a phone, with no sideways scroll |
 | ⬜ 10c | The gallery: `GET /chains` and `/gallery`, finished chains, newest first | Claude | A chain shows at the top the moment it finishes |

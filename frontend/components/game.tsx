@@ -260,7 +260,7 @@ function Turn({
 
 // A drawing from Storage. A plain <img>: the links are signed and expire, so
 // next/image's proxy and cache would only get in the way.
-function Drawing({ src, alt }: { src: string; alt: string }) {
+export function Drawing({ src, alt }: { src: string; alt: string }) {
   // Every view of the game signs a new link to the same drawing. Keeping the
   // first stops the picture loading again whenever someone sends.
   const [link] = useState(src);
@@ -277,7 +277,7 @@ function Drawing({ src, alt }: { src: string; alt: string }) {
 }
 
 // Whole seconds until `endsAt` on the API's clock, never below zero.
-function useSecondsLeft(endsAt: string | null, offset: number) {
+export function useSecondsLeft(endsAt: string | null, offset: number) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 250);
