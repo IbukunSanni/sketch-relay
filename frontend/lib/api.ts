@@ -29,6 +29,9 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   return json as T;
 }
 
+// The name drop-in play shows under my panels; null until I pick one.
+export type Profile = { name: string | null };
+
 export type Seat = { name: string; seat: number };
 export type Status = "lobby" | "playing" | "reveal" | "finished";
 export type Room = { code: string; me: Seat | null; status: Status; host: boolean };

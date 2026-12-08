@@ -65,6 +65,18 @@ with a pen shows its pressure in the reveal (D11).
 | D20 | **Entries have no Realtime; a submit sends a nudge.** After a submit, the browser broadcasts an empty `nudge` on the room's channel, `game:CODE`, which also carries D18's row changes; every browser that hears it asks the API for its view again | "How many have sent" changes with every entry, but entries stay unreadable to browsers (D18) and the room's row only changes at a new step. A nudge carries nothing, so what anyone sees still comes from the API (D2). **The cost:** the channel is public like D15's, so anyone with the code could send nudges, which only cause extra reads | ⬜ Proposed; built 2 Dec |
 | D21 | **Time running out sends what's there.** At zero, a browser sends whatever is in its text box or on its canvas, and the API keeps the step open 5 s more (`GRACE_SECONDS`) before it stores anything empty | People draw until the last second; losing the drawing would be the worst thing the game could do. **The cost:** a step where someone sends nothing lasts 5 s longer | ⬜ Proposed; built 3 Dec |
 | D22 | **The reveal is one counter.** In the reveal, `rooms.step` counts the entries shown, through every chain in turn, and `step_ends_at` is when the host stops being the only one who can move it on: 20 s after the last move (`HOST_SECONDS`). The API sends a browser only what has been shown | Both columns are free by then, so no new ones; and a host who leaves doesn't end the party, though the API can't see who is connected (D15) | ⬜ Proposed; built 3 Dec |
+| D23 | **Drop-in play becomes the main way to play.** Anyone opens the site, presses Play, adds one panel to a chain and leaves; a chain fills up over hours or days from whoever comes by. Rooms, the lobby and the live reveal stay as built until it's decided whether they stay as a friends mode | What I wanted from the start: a drawing chain anyone can add to, with real pen pressure (D11). A party game needs everyone at once; drop-in only needs people to come by. **The cost:** a chain only finishes if enough people come by, about 2–3 times its length playing each day for it to finish within a day. Until then it's me and friends | ✅ Agreed 7 Dec |
+| D24 | **A chain is 9 panels:** a written prompt, then draw and describe in turn, so it ends on words. The length is a column on the chain, so it can change | Ending on words puts the last line next to the first prompt, which is where the joke is, and 9 is short enough for a small group to finish. **The cost:** 9 turns per chain; D27 lets the same people come back | ✅ Agreed 7 Dec |
+| D25 | **Chains stand alone, in new tables.** `chains`: id, length, open or finished, when it started, and D26's hold. `panels`: chain, position from 0, author (the signed-in user's id), and text or a drawing, one per position. `profiles`: a user's display name, asked once. Drawings go in the same `drawings` bucket at `chains/{chain}/{position}.png`. The room tables stay as they are | The room game keeps working untouched while drop-in is built. A drop-in player has no seat, so a panel points at the user, and the name has to live somewhere outside a room | ✅ Agreed 7 Dec |
+| D26 | **The API hands out turns and holds them.** `POST /play` gives back the chain you already hold, or holds one for you: an open chain nobody holds, where you didn't add the last panel, the one with the most panels first (ties at random). The hold is one `UPDATE chains SET held_by = me, held_until = … WHERE id = … AND (held_until IS NULL OR held_until < now())`, so two players can't hold one chain; 3 minutes to draw, 1 to write, plus D21's grace. A panel is stored only while you hold the chain, and the last one finishes it. `POST /skip` lets go; a hold that runs out frees the chain with no timer on the server (D3). With nothing open for you, Play asks you to start a chain with a prompt | In place of the rotation and step transitions, so it's the core the working agreement keeps for me. Most panels first finishes chains sooner and keeps few open, so the payoff comes faster. **The cost:** with few players, the same people keep meeting the same chains | ✅ Agreed 7 Dec |
+| D27 | **A player can add to a chain more than once, never two panels in a row** | 4 or 5 friends can finish a 9-panel chain before there are strangers. **The cost:** you may meet a chain again, and two people alone could finish one between them | ✅ Agreed 7 Dec |
+| D28 | **Nobody sees an open chain, except its last panel to whoever holds it; anyone sees a finished one, signed in or not.** The API serves both: `GET /chains/{id}` for a finished chain and `GET /chains` for the gallery (finished, newest first), on the pages `/chain/ID` and `/gallery`. Like entries (D18), `panels` keep no policy, so browsers never read them directly; drawings come as signed links, as now | The surprise at the end is the game, and the API stays the one reader (D2). A finished chain's link can go to anyone. **The cost:** finished chains are public, and so is everything drawn in them | ✅ Agreed 7 Dec |
+| D29 | **My chains:** `GET /me/chains` lists the chains I added to. An open one shows only how many panels it has; a finished one links to its page | The reason to come back. **The cost:** it belongs to the anonymous user, so it's lost with the browser's storage until D30 | ✅ Agreed 7 Dec |
+| D30 | **Before the link goes public, a sign-in can be linked to the anonymous user** (Supabase's identity linking, with Google or email), so my chains follow me from PC to tablet. Updates D4 for drop-in: playing still needs no account | In a room the anonymous user lasts an evening; in drop-in, my history is what brings me back. **The cost:** an OAuth setup, a sign-in screen, and manual linking turned on in Supabase | ✅ Agreed 7 Dec |
+| D31 | **Before the link goes public, a Report button and a CAPTCHA.** A reported chain leaves the gallery until I look at it (a `hidden` column on `chains`); a CAPTCHA guards anonymous sign-ins (see Open) | Strangers' drawings will include things I don't want public, and scripts can make users in bulk. **The cost:** I moderate by hand | ✅ Agreed 7 Dec |
+| D32 | **A player can add to any number of chains.** After a panel is stored, the page offers the next turn straight away, so one visit can run panel after panel. My chains (D29) lists every chain I've added to. Still one hold at a time (D26) | Drop-in gets played in bursts: a few panels, then off. One hold at a time stops one player holding chains nobody else can reach. **The cost:** with few players, someone who plays a lot meets the same chains often | ✅ Agreed 7 Dec |
+| D33 | **An email when a chain I added to finishes**, if I've ticked "Email me when my chains finish" (`profiles.notify`, off until ticked). It goes to the verified email of my sign-in (D30), with the first prompt, the last line and a link to the chain's page, plus a one-click unsubscribe link. The API sends it after storing the last panel (D26), once it has answered (a FastAPI background task); one `UPDATE chains SET notified_at = now() WHERE id = … AND notified_at IS NULL` first, so each chain is mailed once | A drop-in chain finishes hours or days later, when I'm not on the site; the email is how I get the payoff. Verified addresses only, so nobody can use the game to mail strangers. **The cost:** it needs D30's email sign-in first, so D30 moves up; one email per finished chain gets noisy for heavy players (a daily digest can come later); a send that fails is not retried | ✅ Agreed 7 Dec |
+| D34 | **Mail goes out through Resend**, from an address on `playsketchrelay.com`, with its DNS records added on Vercel (D9). The key lives on Railway only. Supabase's sign-in emails (D30) go through the same account, set as Supabase's SMTP | One service for both kinds of mail, with a Python library and a free plan. Supabase's built-in mail is rate-limited and meant for trying things out. **The cost:** a third service, its key and its DNS records | ✅ Agreed 7 Dec |
 
 ---
 
@@ -220,20 +232,28 @@ FastAPI endpoints, planned; each arrives with the step that needs it.
 
 ✅ done · 🟡 built, one check left · ⬜ not started
 
-**Progress: 2 of 7 steps done, 4 built and waiting on a check.** Steps 0 and 2
-are live; step 1 waits on my real pen and phone (1i); steps 3, 4 and 5 passed
-locally by 3 Dec and wait on a push. Step 6, the play-test, checks them all on
-the live URL.
+**Progress: 4 of 14 steps done, 3 waiting on a check, 7 to go.** The whole
+room game is live since 3 Dec (`d589b74`). Step 1 waits on my real pen and
+phone (1i), step 3 on three real browsers (3h); step 6, the play-test, can
+check both. Steps 7–13 are drop-in play (D23–D34), added 7 Dec; step 7 passed
+locally and waits on a push.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
 | ✅ 0 | Skeleton: web and API both live, reading from Supabase | The live page shows a row from Supabase, fetched through the API on Railway | **Done 10 Nov** |
 | 🟡 1 | **The canvas**, local only: pen with pressure, a small palette, three sizes, undo, clear, export PNG | I can draw with mouse, touch and pen, and pressure changes the line | **Built 10 Nov**; waits on my real pen and phone check |
 | ✅ 2 | **Rooms**: create one (code and link), join with a name, the lobby updates live | Two browsers see each other join and leave | **Done 10 Nov**, live with `1ca6042` |
-| 🟡 3 | **The game, text only**: every step is text, with the rotation, timers and advance | Three browsers play a full text-only game; the rotation has unit tests | **Built 2 Dec**, passed locally; waits on a push and the live three-browser check (3h) |
-| 🟡 4 | **Drawing steps**: the canvas in the draw steps, PNG to Storage, the next player sees it | A full game alternates write, draw, describe | **Built 3 Dec**, passed locally; waits on a push |
-| 🟡 5 | **The reveal**: each chain step by step, the host moves it on | Every chain shows in order | **Built 3 Dec**, passed locally; waits on a push |
+| 🟡 3 | **The game, text only**: every step is text, with the rotation, timers and advance | Three browsers play a full text-only game; the rotation has unit tests | **Built 2 Dec**, live 3 Dec; waits on three real browsers (3h) |
+| ✅ 4 | **Drawing steps**: the canvas in the draw steps, PNG to Storage, the next player sees it | A full game alternates write, draw, describe | **Done 3 Dec**, live with `d589b74` |
+| ✅ 5 | **The reveal**: each chain step by step, the host moves it on | Every chain shows in order | **Done 3 Dec**, live with `d589b74` |
 | ⬜ 6 | **Play-test** on the live URL with friends; fix what breaks | The exit at the top | Not started |
+| 🟡 7 | **Chains and profiles**: the new tables (D25) and a name asked once | The tables exist and a browser reads none of them; my name survives a reload | **Built 7 Dec**, passed locally; waits on a push |
+| ⬜ 8 | **Drop-in play, text only**: the hand-out, holds, skip, starting a chain, panel after panel (D26, D27, D32) | Two browsers and scripted players finish text-only chains of 9; the hand-out has unit tests | Not started |
+| ⬜ 9 | **Drawings in chains**: the canvas at odd positions, PNG to Storage (D5) | A chain alternates write and draw to 9 panels, and my pen's pressure shows | Not started |
+| ⬜ 10 | **Finished chains**: each chain's page, the gallery, My chains (D28, D29) | A signed-out phone opens a finished chain's link; nobody reads an open one | Not started |
+| ⬜ 11 | **Email**: Resend, linking my email, an email when a chain finishes (D30, D33, D34) | A chain I added to finishes and one email arrives, with a link that opens it | Not started |
+| ⬜ 12 | **Play-test drop-in** on the live URL with friends over a few days; fix what breaks | 8–10 friends finish chains without me explaining anything | Not started |
+| ⬜ 13 | **Before strangers**: Report and hide, a CAPTCHA (D31) | A reported chain leaves the gallery; signing in without the CAPTCHA fails | Not started |
 
 ### Step 0, in pieces
 
@@ -334,13 +354,15 @@ and a third player scripted against the API.
 | ✅ 3e | **Submit**: `POST /rooms/{code}/entries` stores this step's text on the chain whose turn it is for me | Claude, at my request (2 Dec) | My text lands on the right chain; a second submit, or one for a past step, is refused. **Passed 2 Dec**: every text landed on the chain `chain_for` gives; a second submit and one for a past step both got 409. The browser sends the step it is answering, so a late answer can't land on the next step |
 | ✅ 3f | The game view: what I received (or "Write a prompt" at step 0), a text box, a countdown, and how many have submitted | Claude | Each browser shows the text the rotation says it should; the count goes up as others submit. **Passed 2 Dec**: each browser showed the text the rotation gives it, with the same countdown on both; a guest's count went from 0 to 2 of 3 as the others sent (D20). An empty entry reads "Nothing: the last player ran out of time" |
 | ✅ 3g | **Advance**: `POST /rooms/{code}/advance`, and the same check after the last submit. Everyone submitted, or time is up: missing entries stored empty, then step + 1, or reveal after the last step | Claude, at my request (2 Dec) | The step moves on once when all submit; it moves on at zero with an empty entry when one player waits; two advances at the same moment move it once. **Passed 2 Dec**: the last submit moved both browsers on at once; with one player silent, the step moved at zero and that entry was stored empty; three advances at the same moment got one 204 and two 409s and moved one step |
-| 🟡 3h | Three browsers play a full game; a plain end screen lists each chain in order, until step 5's reveal | Claude: the end screen. Then the check, together | The step's exit: *n* chains of *n* entries, each chain starting with its own player's prompt. **Passed locally 2 Dec**: both browsers showed 3 chains of 3, each starting with its own player's prompt, the authors in rotation order. **Left:** three real browsers on the live URL, after a push |
+| 🟡 3h | Three browsers play a full game; a plain end screen lists each chain in order, until step 5's reveal | Claude: the end screen. Then the check, together | The step's exit: *n* chains of *n* entries, each chain starting with its own player's prompt. **Passed locally 2 Dec**: both browsers showed 3 chains of 3, each starting with its own player's prompt, the authors in rotation order. **Left:** three real browsers on the live URL |
 
 ### Steps 4 and 5, in pieces
 
 Claude wrote both on 2–3 Dec, when I said to finish the job; I review the diff.
 The checks used two browsers and a third player run by a script, plus a full
-4-player game played by a script.
+4-player game played by a script. **Passed live 3 Dec** with `d589b74`: the same
+4-player game against the live API, and one browser on www.playsketchrelay.com
+with two scripted players, from the first prompt to the last chain.
 
 | | Piece | I should see |
 |---|---|---|
@@ -385,6 +407,41 @@ What step 2 taught:
 - **A hidden or background tab can hold a streamed page on its fallback**
   until it's shown again: the same URL took 0.8 s in a visible browser.
 
+### Steps 7 to 13, in pieces
+
+Drafted by Claude on 7 Dec from D23–D34. As in step 3, every panel is text
+first (step 8), and step 9 swaps the odd positions for drawings. The hand-out,
+the hold and adding a panel take the place of the rotation and the step
+transitions, so they're mine to write (D26); Claude writes the plumbing around
+them, and I review every diff. The room game stays as built (D23).
+
+| | Piece | Who writes | I should see |
+|---|---|---|---|
+| ✅ 7a | Migration `0004`: `chains` (id, length 9, open or finished, started, `held_by`, `held_until`), `panels` (chain, position, author, text or `image_path`, one per position) and `profiles` (user, name); row-level security on, no policies (D25, D28) | Claude | Run in SketchRelay's SQL Editor; with the publishable key, a browser reads nothing from any of the three. **Passed 7 Dec:** run in SketchRelay's SQL Editor; a signed-in browser read 0 rows from each table; with the secret key, 12 of 12 checks passed: a chain starts open at 9, text at an odd position or a drawing at an even one is refused, as are a second panel at one position, a panel with nothing, a chain of 8, finished with no finish time, a hold with no deadline and a 21-letter name |
+| 🟡 7b | My name: `GET` and `POST /me/profile`, 1–20 characters, asked once on the home page | Claude | A new browser is asked once; after a reload the name is still there. **Passed locally 7 Dec:** a new browser showed "Save name"; after saving, "Playing as …" survived a reload, and Change opened the form with the name in it. The API refused 21 letters and only spaces (422) and no token (401), trimmed spaces, and kept one row per player. **Left:** a push |
+| ⬜ 8a | **The hand-out**: a plain function in `backend/chains.py` that picks my chain from the open ones: nobody holds it (or the hold ran out), its last panel isn't mine, most panels first, ties at random; with none, "start one". Its tests in `backend/tests/test_chains.py` (D26, D27) | Me | `python -m pytest` passes. The tests check: never a chain whose last panel is mine, never one someone else holds, the fullest first, and an empty pool says start one |
+| ⬜ 8b | **Play and hold**: `POST /play` gives back the chain I hold, or holds the hand-out's pick with one conditional update, 1 minute for text. The answer is the last panel only | Me: the hold. Claude: the route | Two players pressing Play at the same moment never hold one chain; pressing Play again gives me back my hold |
+| ⬜ 8c | **Start a chain**: `POST /chains` with my prompt as panel 0 | Claude | A new chain opens with one panel, held by nobody |
+| ⬜ 8d | **Add a panel**: `POST /chains/{id}/panels` stores my text at the next position while I hold the chain (plus D21's grace), lets go of it, and finishes the chain at its length | Me: the transition. Claude: the route | Without a hold, or after it and the grace, 409; a second send for the same position, 409; the 9th panel finishes the chain |
+| ⬜ 8e | **Skip and running out**: `POST /chains/{id}/skip` lets go; a hold past its time is free to the next Play (D3) | Claude | After I skip, the other browser's Play can get the chain; after 1 minute and the grace, so can anyone |
+| ⬜ 8f | The play page: Play, the last panel only, a text box, a countdown, and the next turn straight after sending (D32) | Claude | I play panel after panel without going back to the home page |
+| ⬜ 8g | Two browsers and two scripted players fill chains to 9 | Claude: the script. Then the check, together | The step's exit: every finished chain has 9 panels, and no author twice in a row |
+| ⬜ 9a | Draw panels: odd positions get the canvas and 3 minutes; `POST /chains/{id}/drawing-upload` signs one path, `chains/{chain}/{position}.png`, and the PNG goes straight to Storage (D5) | Claude | The next player gets my drawing; the upload token refuses any other path |
+| ⬜ 9b | Time running out sends what's there (D21) | Claude | A drawing left unsent for 3 minutes still lands |
+| ⬜ 9c | My real pen in a chain (D11, and 1i) | Together | Pressing harder with my Wacom is thicker in the picture the next player gets |
+| ⬜ 10a | `GET /chains/{id}`: a finished chain, every panel with its author's name and signed drawing links, no sign-in needed; an open chain is 404 | Claude | A signed-out browser gets a finished chain; an open chain's id gets 404 |
+| ⬜ 10b | The `/chain/ID` page | Claude | The link opens signed out on a phone, with no sideways scroll |
+| ⬜ 10c | The gallery: `GET /chains` and `/gallery`, finished chains, newest first | Claude | A chain shows at the top the moment it finishes |
+| ⬜ 10d | My chains: `GET /me/chains` and its page. An open chain shows how many panels it has; a finished one links to its page (D29) | Claude | Every chain I added to is there, and nothing of an open chain but its count |
+| ⬜ 11a | Resend: an account, `playsketchrelay.com` verified with its DNS records on Vercel, the key on Railway only (D34) | Me: the account and records. Claude: the list of records | Resend shows the domain verified; a test email from the API lands in my inbox, not spam |
+| ⬜ 11b | Supabase sends its sign-in emails through Resend's SMTP, and manual linking is on (D30) | Me | Supabase's emails arrive from my domain |
+| ⬜ 11c | **Link my email** to my anonymous user: an email box, then Supabase's confirmation link (D30) | Claude | After confirming I'm the same player: My chains is unchanged |
+| ⬜ 11d | Migration `0005`: `profiles.notify` and `chains.notified_at`; the tick box, off until ticked, and only once my email is confirmed (D33) | Claude | The box can't be ticked without a confirmed email |
+| ⬜ 11e | **The email**: when the last panel lands, one conditional update on `notified_at`, then an email to each author who ticked the box, after the API has answered, with a one-click unsubscribe link | Claude | A chain I added to finishes from another browser: one email arrives, its link opens the chain, and unsubscribe unticks the box |
+| ⬜ 12a | Friends play on the live URL for a few days | Together | 8–10 friends finish chains without me explaining anything; what broke is fixed |
+| ⬜ 13a | Migration `0006`: `chains.hidden`; a Report button on a finished chain. A reported chain leaves the gallery and its page until I unhide it in the Table Editor (D31) | Claude | After a report the chain is gone from the gallery, and its link is 404 |
+| ⬜ 13b | A CAPTCHA on anonymous sign-ins (see Open) | Me: the CAPTCHA account. Claude: the wiring | Signing in without solving it fails |
+
 ---
 
 ## Not in the MVP
@@ -403,6 +460,9 @@ After the MVP, and only if the 4 December list picks them.
 
 ## Open
 
+- Drop-in play (D23–D34, agreed 7 Dec) is steps 7–13 of the Plan, but "What
+  it is" and "Done when" still describe the room game. Whether rooms stay as a
+  friends mode.
 - The name: Sketch Relay for now, with the domain to match (D9).
 - Timer lengths: 30 s to write or describe, 90 s to draw (`game.py`). Untried
   with real players.

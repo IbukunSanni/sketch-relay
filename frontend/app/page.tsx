@@ -3,6 +3,7 @@ import CreateRoom from "@/components/create-room";
 import DbStatus from "@/components/db-status";
 import JoinCode from "@/components/join-code";
 import PlayerId from "@/components/player-id";
+import ProfileName from "@/components/profile-name";
 
 export default function Home() {
   return (
@@ -11,6 +12,7 @@ export default function Home() {
       <p className="max-w-sm text-lg text-zinc-600 dark:text-zinc-400">
         Write a prompt, draw what you&apos;re given, describe what you see.
       </p>
+      <ProfileName />
       <CreateRoom />
       <JoinCode />
       <ApiStatus />

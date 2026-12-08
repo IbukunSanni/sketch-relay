@@ -6,12 +6,14 @@ import { useState } from "react";
 // shows the message and can be sent again.
 export default function NameForm({
   button,
+  initial = "",
   onSubmit,
 }: {
   button: string;
+  initial?: string;
   onSubmit: (name: string) => Promise<void>;
 }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
