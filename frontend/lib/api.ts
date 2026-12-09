@@ -82,5 +82,34 @@ export type Turn = {
 // After my panel: whether it was the chain's last.
 export type PanelResult = { finished: boolean };
 
+// One panel of a finished chain: words at an even position, a link to the
+// drawing at an odd one. `name` is null if its author has been deleted.
+export type PanelView = {
+  position: number;
+  name: string | null;
+  text: string | null;
+  image: string | null;
+};
+
+// A finished chain, for anyone (GET /chains/{id}).
+export type ChainView = { id: string; panels: PanelView[] };
+
+// A finished chain in the gallery: its first prompt, first drawing and last line.
+export type ChainCard = { id: string; prompt: string; drawing: string | null; last: string };
+
+// A page of the gallery (GET /chains), newest first. `more` is the `before`
+// for the next page; null when there are no more.
+export type Gallery = { chains: ChainCard[]; more: string | null };
+
+// A chain I added to (GET /me/chains). An open one shows only its count;
+// `prompt` is null until it's finished.
+export type MyChain = {
+  id: string;
+  panels: number;
+  length: number;
+  finished: boolean;
+  prompt: string | null;
+};
+
 // Where to upload this player's drawing, and the token for that one path (D5).
 export type Upload = { path: string; token: string };

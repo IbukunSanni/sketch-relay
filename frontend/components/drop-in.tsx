@@ -27,8 +27,10 @@ const quiet =
 // and gives back one I already hold.
 export default function DropIn() {
   const [view, setView] = useState<View>({ kind: "loading" });
-  // What just happened, shown above the next turn.
+  // What just happened, shown above the next turn, with a link to the chain
+  // my panel just finished.
   const [note, setNote] = useState("");
+  const [finished, setFinished] = useState<string | null>(null);
   // Chains skipped on this page, so Play doesn't hand them straight back.
   const skipped = useRef<string[]>([]);
 
@@ -56,8 +58,9 @@ export default function DropIn() {
     load();
   }, [load]);
 
-  function done(message: string) {
+  function done(message: string, finishedChain: string | null = null) {
     setNote(message);
+    setFinished(finishedChain);
     next();
   }
 
@@ -68,7 +71,16 @@ export default function DropIn() {
 
   return (
     <div className="flex w-full flex-col items-center gap-4">
-      {note && view.kind !== "loading" && <p className="text-sm text-zinc-500">{note}</p>}
+      {note && view.kind !== "loading" && (
+        <p className="text-sm text-zinc-500">
+          {note}{" "}
+          {finished && (
+            <Link href={`/chain/${finished}`} className="underline">
+              See it
+            </Link>
+          )}
+        </p>
+      )}
       {view.kind === "loading" && <p className="text-zinc-500">Finding you a turn</p>}
       {view.kind === "error" && (
         <>
@@ -131,9 +143,11 @@ export default function DropIn() {
           </div>
         </>
       )}
-      <Link href="/" className="text-sm text-zinc-500 underline">
-        Home
-      </Link>
+      <nav className="flex gap-4 text-sm text-zinc-500 underline">
+        <Link href="/">Home</Link>
+        <Link href="/my-chains">My chains</Link>
+        <Link href="/gallery">Gallery</Link>
+      </nav>
     </div>
   );
 }
@@ -147,7 +161,7 @@ function TurnView({
 }: {
   turn: Turn;
   offset: number;
-  onDone: (message: string) => void;
+  onDone: (message: string, finishedChain?: string | null) => void;
   onSkip: (chain: string) => void;
   onNext: () => void;
 }) {
@@ -186,7 +200,8 @@ function TurnView({
       } else {
         result = await api<PanelResult>(`/chains/${chain}/panels`, { position, text });
       }
-      onDone(result.finished ? "Sent, and that finished the chain." : "Sent.");
+      if (result.finished) onDone("Sent, and that finished the chain.", chain);
+      else onDone("Sent.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
       if (e instanceof ApiError && e.status === 409) setOver(true);

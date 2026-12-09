@@ -405,7 +405,7 @@ function Chains({ chains }: { chains: Entry[][] }) {
   );
 }
 
-function Chain({ entries }: { entries: Entry[] }) {
+export function Chain({ entries }: { entries: Entry[] }) {
   return (
     <section className="flex flex-col gap-2 rounded border border-zinc-300 p-4 text-left">
       <h3 className="text-sm text-zinc-500">{entries[0].name}&apos;s prompt</h3>

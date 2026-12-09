@@ -232,11 +232,12 @@ FastAPI endpoints, planned; each arrives with the step that needs it.
 
 ✅ done · 🟡 built, one check left · ⬜ not started
 
-**Progress: 6 of 14 steps done, 2 waiting on a check, 6 to go.** The whole
+**Progress: 6 of 14 steps done, 3 waiting on a check, 5 to go.** The whole
 room game is live since 3 Dec (`d589b74`). Step 1 waits on my real pen and
 phone (1i), step 3 on three real browsers (3h); step 6, the play-test, can
 check both. Steps 7–13 are drop-in play (D23–D34), added 7 Dec; step 7 is live
-with `2febdac`, and step 8 with `746cd44` since 8 Dec.
+with `2febdac`, and step 8 with `746cd44` since 8 Dec; step 10 passed locally
+on 8 Dec and waits on a push.
 
 | # | Step | Done when | Status |
 |---|---|---|---|
@@ -250,7 +251,7 @@ with `2febdac`, and step 8 with `746cd44` since 8 Dec.
 | ✅ 7 | **Chains and profiles**: the new tables (D25) and a name asked once | The tables exist and a browser reads none of them; my name survives a reload | **Done 7 Dec**, live with `2febdac` |
 | ✅ 8 | **Drop-in play**: the hand-out, holds, skip, starting a chain, words and drawings in turn, panel after panel (D5, D26, D27, D32) | Two browsers and scripted players finish chains of 9, words and drawings in turn; the hand-out has unit tests | **Done 8 Dec**, live with `746cd44` |
 | ⬜ 9 | **Pen and time-outs in chains**: time running out sends what's there (D21), and my real pen (D11) | A drawing I never sent still lands, and my Wacom's pressure shows in the next player's picture | Not started |
-| ⬜ 10 | **Finished chains**: each chain's page, the gallery, My chains (D28, D29) | A signed-out phone opens a finished chain's link; nobody reads an open one | Not started |
+| 🟡 10 | **Finished chains**: each chain's page, the gallery, My chains (D28, D29) | A signed-out phone opens a finished chain's link; nobody reads an open one | **Built 8 Dec**, passed locally; waits on a push |
 | ⬜ 11 | **Email**: Resend, linking my email, an email when a chain finishes (D30, D33, D34) | A chain I added to finishes and one email arrives, with a link that opens it | Not started |
 | ⬜ 12 | **Play-test drop-in** on the live URL with friends over a few days; fix what breaks | 8–10 friends finish chains without me explaining anything | Not started |
 | ⬜ 13 | **Before strangers**: Report and hide, a CAPTCHA (D31) | A reported chain leaves the gallery; signing in without the CAPTCHA fails | Not started |
@@ -431,10 +432,10 @@ as built (D23).
 | ✅ 8h | Two browsers and two scripted players fill chains to 9 | Claude: the script. Then the check, together | The step's exit: every finished chain has 9 panels, words at even positions and drawings at odd ones, and no author twice in a row. **Passed locally 7 Dec:** `localhost` and `127.0.0.1` as two players, with scripted ones between, filled a chain to 9; the last send said "Sent, and that finished the chain", and it was stored finished, 9 panels in turn, no author twice in a row. **Passed live 8 Dec** with `746cd44`: three scripted players filled a chain to 9 against the live API, stored the same way |
 | 🟡 9a | Time running out sends what's there (D21) | Claude | A drawing left unsent for 3 minutes still lands. **Built 7 Dec** with 8g; typed words left unsent landed. **Left:** the same for a drawing |
 | ⬜ 9b | My real pen in a chain (D11, and 1i) | Together | Pressing harder with my Wacom is thicker in the picture the next player gets |
-| ⬜ 10a | `GET /chains/{id}`: a finished chain, every panel with its author's name and signed drawing links, no sign-in needed; an open chain is 404 | Claude | A signed-out browser gets a finished chain; an open chain's id gets 404 |
-| ⬜ 10b | The `/chain/ID` page | Claude | The link opens signed out on a phone, with no sideways scroll |
-| ⬜ 10c | The gallery: `GET /chains` and `/gallery`, finished chains, newest first | Claude | A chain shows at the top the moment it finishes |
-| ⬜ 10d | My chains: `GET /me/chains` and its page. An open chain shows how many panels it has; a finished one links to its page (D29) | Claude | Every chain I added to is there, and nothing of an open chain but its count |
+| ⬜ 10a | `GET /chains/{id}`: a finished chain, every panel with its author's name and signed drawing links, no sign-in needed; an open chain is 404 | Claude | A signed-out browser gets a finished chain; an open chain's id gets 404. **Passed locally 8 Dec**, in `backend/routes/gallery.py`, with four scripted players (30 checks, step 10 in all): signed out, a finished chain gave all 9 panels in order, words at even positions and drawing links at odd, each with its author's name and no user ids, and a drawing link opened. An open chain was 404 signed out and to its own author, the same as one that doesn't exist; an id that isn't one 422. A new name shows on past panels; a deleted author's panels show none |
+| 🟡 10b | The `/chain/ID` page | Claude | The link opens signed out on a phone, with no sideways scroll. **Passed locally 8 Dec:** the page is read on the server with no sign-in (`lib/public-api.ts`), so a fetch with no browser storage got the whole chain; at 375 px wide, nothing scrolled sideways and the drawings fit. After my panel finished a chain, `/play` said so with a See it link to this page. A missing chain or a bad id shows the 404 page, but with status 200 and `noindex`: the page has started streaming when the API answers (Next's documented behaviour) |
+| 🟡 10c | The gallery: `GET /chains` and `/gallery`, finished chains, newest first | Claude | A chain shows at the top the moment it finishes. **Passed locally 8 Dec:** two finished chains came newest first, with no open one; each card shows the first prompt, the first drawing and the last line, and links to the chain's page. 20 to a page, with Older chains for the next (`before`); with a page of 1, the next page held the rest, and a `before` that isn't a time got 422. At 375 px, nothing scrolled sideways |
+| 🟡 10d | My chains: `GET /me/chains` and its page. An open chain shows how many panels it has; a finished one links to its page (D29) | Claude | Every chain I added to is there, and nothing of an open chain but its count. **Passed locally 8 Dec:** the chain I added to last came first; an open chain showed "1 of 9 panels", then "8 of 9", and none of its words were anywhere in the answer; a finished one showed its prompt and linked to its page; a player who added nothing got none, and signed out got 401. Linked from the home page and `/play` |
 | ⬜ 11a | Resend: an account, `playsketchrelay.com` verified with its DNS records on Vercel, the key on Railway only (D34) | Me: the account and records. Claude: the list of records | Resend shows the domain verified; a test email from the API lands in my inbox, not spam |
 | ⬜ 11b | Supabase sends its sign-in emails through Resend's SMTP, and manual linking is on (D30) | Me | Supabase's emails arrive from my domain |
 | ⬜ 11c | **Link my email** to my anonymous user: an email box, then Supabase's confirmation link (D30) | Claude | After confirming I'm the same player: My chains is unchanged |

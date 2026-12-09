@@ -21,6 +21,10 @@ export default function Home() {
       >
         Play
       </Link>
+      <nav className="flex gap-4 text-sm text-zinc-500 underline">
+        <Link href="/gallery">Gallery</Link>
+        <Link href="/my-chains">My chains</Link>
+      </nav>
       <p className="text-sm text-zinc-500">Or play live with friends in a room:</p>
       <CreateRoom />
       <JoinCode />
